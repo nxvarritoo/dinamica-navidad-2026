@@ -1,0 +1,532 @@
+import { useEffect, useMemo, useState } from 'react';
+import { BingoCelebrationOverlay } from './components/BingoCelebrationOverlay';
+import { CardsView } from './components/CardsView';
+import { ConfirmNewGameModal } from './components/ConfirmNewGameModal';
+import { Header } from './components/Header';
+import { LibraryView } from './components/LibraryView';
+import { PresenterView } from './components/PresenterView';
+import { PrintCardsView } from './components/PrintCardsView';
+import { ReviewCardsModal } from './components/ReviewCardsModal';
+import { SettingsView } from './components/SettingsView';
+import { DEFAULT_SONGS, MAX_LIBRARY_SONGS } from './data/defaultSongs';
+import type {
+  ActiveGame,
+  AppSection,
+  BingoCard,
+  GameSettings,
+  GridSize,
+  LastSignatures,
+  Song,
+} from './types/bingo';
+import {
+  createUniqueId,
+  evaluateCardBingo,
+  generateBalancedTeamCards,
+  generateFullShuffledPlaylist,
+} from './utils/random';
+import {
+  playBingoFanfare,
+  playCardTapSound,
+  playCelebrationFanfare,
+  playUndoTone,
+} from './utils/sound';
+import {
+  loadActiveGame,
+  loadCards,
+  loadLastSignatures,
+  loadLibrary,
+  loadSettings,
+  saveActiveGame,
+  saveCards,
+  saveLastSignatures,
+  saveLibrary,
+  saveSettings,
+} from './utils/storage';
+import { isSongPlayable } from './utils/youtube';
+
+export default function App() {
+  const [library, setLibrary] = useState<Song[]>(() => loadLibrary());
+  const [settings, setSettings] = useState<GameSettings>(() => loadSettings());
+  const [activeGame, setActiveGame] = useState<ActiveGame | null>(() =>
+    loadActiveGame()
+  );
+  const [cards, setCards] = useState<BingoCard[]>(() => {
+    const validIds = new Set(loadLibrary().map((s) => s.id));
+    return loadCards(validIds);
+  });
+  const [lastSignatures, setLastSignatures] = useState<LastSignatures>(() =>
+    loadLastSignatures()
+  );
+
+  const [activeSection, setActiveSection] = useState<AppSection>('game');
+  const [confirmNewGameOpen, setConfirmNewGameOpen] = useState(false);
+  const [reviewModalOpen, setReviewModalOpen] = useState(false);
+  const [celebrationWinnerTeam, setCelebrationWinnerTeam] = useState<string | null>(
+    null
+  );
+
+  const playableSongs = useMemo(
+    () => library.filter((s) => isSongPlayable(s)),
+    [library]
+  );
+
+  // Persist independent stores to localStorage whenever they change
+  useEffect(() => {
+    saveLibrary(library);
+  }, [library]);
+
+  useEffect(() => {
+    saveSettings(settings);
+  }, [settings]);
+
+  useEffect(() => {
+    saveActiveGame(activeGame);
+  }, [activeGame]);
+
+  useEffect(() => {
+    saveCards(cards);
+  }, [cards]);
+
+  useEffect(() => {
+    saveLastSignatures(lastSignatures);
+  }, [lastSignatures]);
+
+  const handleUpdateSettings = (partial: Partial<GameSettings>) => {
+    setSettings((prev) => ({ ...prev, ...partial }));
+  };
+
+  /**
+   * Generates balanced cards against the current active playlist (if a game exists)
+   * or against a freshly shuffled full playable playlist (when no active game exists).
+   * Does NOT modify or restart the active game.
+   */
+  const generateFreshCards = (
+    targetTeamCount: number,
+    targetGridSize: GridSize,
+    teamNamesOverride?: string[],
+    playlistOverride?: readonly Song[]
+  ) => {
+    const referencePlaylist =
+      playlistOverride ??
+      (activeGame && activeGame.playlist.length > 0
+        ? activeGame.playlist
+        : generateFullShuffledPlaylist(playableSongs).playlist);
+
+    const requiredCells = targetGridSize * targetGridSize;
+    if (referencePlaylist.length < requiredCells) {
+      return;
+    }
+
+    const existingNames =
+      teamNamesOverride ?? cards.map((c) => c.teamName);
+
+    const { cards: newCards, cardSortedKeys, cardOrderedKeys } =
+      generateBalancedTeamCards(
+        referencePlaylist,
+        targetTeamCount,
+        targetGridSize,
+        existingNames,
+        {
+          lastCardSortedKeys: lastSignatures.lastCardSortedKeys,
+          lastCardOrderedKeys: lastSignatures.lastCardOrderedKeys,
+        }
+      );
+
+    setCards(newCards);
+    setLastSignatures((prev) => ({
+      ...prev,
+      lastCardSortedKeys: cardSortedKeys,
+      lastCardOrderedKeys: cardOrderedKeys,
+    }));
+  };
+
+  /**
+   * Generates a brand-new game:
+   * 1. Copies ALL playable songs and shuffles them completely (0 repeats, all appear once).
+   * 2. Immediately generates balanced team cards based on that playlist order so
+   *    at least one card completes bingo between 70% and 90% of the playlist.
+   */
+  const createBrandNewGame = () => {
+    if (playableSongs.length === 0) {
+      setActiveGame(null);
+      setActiveSection('game');
+      return;
+    }
+
+    const { playlist, sortedKey, orderedKey } = generateFullShuffledPlaylist(
+      playableSongs,
+      lastSignatures.lastPlaylistOrderedKey
+    );
+
+    const nextGame: ActiveGame = {
+      id: createUniqueId('game'),
+      createdAt: Date.now(),
+      playlist,
+      currentIndex: -1,
+      status: 'READY',
+    };
+
+    const existingNames = cards.map((c) => c.teamName);
+    const requiredCells = settings.gridSize * settings.gridSize;
+
+    if (playlist.length >= requiredCells) {
+      const {
+        cards: newCards,
+        cardSortedKeys,
+        cardOrderedKeys,
+      } = generateBalancedTeamCards(
+        playlist,
+        settings.teamCount,
+        settings.gridSize,
+        existingNames,
+        {
+          lastCardSortedKeys: lastSignatures.lastCardSortedKeys,
+          lastCardOrderedKeys: lastSignatures.lastCardOrderedKeys,
+        }
+      );
+      setCards(newCards);
+      setLastSignatures({
+        lastPlaylistSortedKey: sortedKey,
+        lastPlaylistOrderedKey: orderedKey,
+        lastCardSortedKeys: cardSortedKeys,
+        lastCardOrderedKeys: cardOrderedKeys,
+      });
+    } else {
+      setLastSignatures((prev) => ({
+        ...prev,
+        lastPlaylistSortedKey: sortedKey,
+        lastPlaylistOrderedKey: orderedKey,
+      }));
+    }
+
+    setActiveGame(nextGame);
+    setActiveSection('game');
+  };
+
+  const handleRequestNewGame = () => {
+    if (activeGame) {
+      setConfirmNewGameOpen(true);
+    } else {
+      createBrandNewGame();
+    }
+  };
+
+  const handleConfirmNewGame = () => {
+    setConfirmNewGameOpen(false);
+    setActiveGame(null);
+    createBrandNewGame();
+  };
+
+  const handleStartGame = () => {
+    if (!activeGame || activeGame.playlist.length === 0) return;
+    setActiveGame({
+      ...activeGame,
+      status: 'PLAYING',
+      currentIndex: 0,
+    });
+  };
+
+  const handleNextSong = () => {
+    if (!activeGame || activeGame.status === 'FINISHED') return;
+
+    if (activeGame.status === 'READY') {
+      handleStartGame();
+      return;
+    }
+
+    const nextIdx = activeGame.currentIndex + 1;
+    if (nextIdx >= activeGame.playlist.length) {
+      playBingoFanfare(settings.soundEnabled);
+      setActiveGame({
+        ...activeGame,
+        status: 'FINISHED',
+      });
+      return;
+    }
+
+    setActiveGame({
+      ...activeGame,
+      status: 'PLAYING',
+      currentIndex: nextIdx,
+    });
+  };
+
+  const handlePrevSong = () => {
+    if (!activeGame) return;
+
+    if (activeGame.status === 'FINISHED') {
+      playUndoTone(settings.soundEnabled);
+      setActiveGame({
+        ...activeGame,
+        status: 'PLAYING',
+        currentIndex: Math.max(0, activeGame.playlist.length - 1),
+      });
+      return;
+    }
+
+    if (activeGame.status === 'PLAYING' && activeGame.currentIndex > 0) {
+      playUndoTone(settings.soundEnabled);
+      setActiveGame({
+        ...activeGame,
+        currentIndex: activeGame.currentIndex - 1,
+      });
+    }
+  };
+
+  const handleFixSongYouTube = (
+    songId: string,
+    youtubeUrl: string,
+    youtubeVideoId: string
+  ) => {
+    setLibrary((prev) =>
+      prev.map((s) =>
+        s.id === songId
+          ? { ...s, youtubeUrl, youtubeVideoId, playable: true }
+          : s
+      )
+    );
+    setActiveGame((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        playlist: prev.playlist.map((s) =>
+          s.id === songId
+            ? { ...s, youtubeUrl, youtubeVideoId, playable: true }
+            : s
+        ),
+      };
+    });
+  };
+
+  // Card Handlers
+  const handleChangeTeamCount = (count: number) => {
+    const clamped = Math.max(1, Math.min(30, count));
+    handleUpdateSettings({ teamCount: clamped });
+    generateFreshCards(clamped, settings.gridSize);
+  };
+
+  const handleChangeGridSize = (size: GridSize) => {
+    if (size * size > playableSongs.length) return;
+    handleUpdateSettings({ gridSize: size });
+    generateFreshCards(settings.teamCount, size);
+  };
+
+  const handleToggleCell = (cardId: string, cellIndex: number) => {
+    setCards((prev) =>
+      prev.map((card) => {
+        if (card.id !== cardId) return card;
+        const prevEval = evaluateCardBingo(card);
+        const updatedCells = card.cells.map((cell, idx) =>
+          idx === cellIndex ? { ...cell, marked: !cell.marked } : cell
+        );
+        const nextCard: BingoCard = { ...card, cells: updatedCells };
+        const nextEval = evaluateCardBingo(nextCard);
+
+        const toggledOn = updatedCells[cellIndex]?.marked ?? false;
+        if (
+          (nextEval.hasBingo && !prevEval.hasBingo) ||
+          (nextEval.linesCount > prevEval.linesCount && nextEval.linesCount <= 2)
+        ) {
+          playBingoFanfare(settings.soundEnabled);
+        } else {
+          playCardTapSound(settings.soundEnabled, toggledOn);
+        }
+
+        return nextCard;
+      })
+    );
+  };
+
+  const handleRenameTeam = (cardId: string, newName: string) => {
+    setCards((prev) =>
+      prev.map((card) =>
+        card.id === cardId ? { ...card, teamName: newName } : card
+      )
+    );
+  };
+
+  const handleClearAllMarks = () => {
+    setCards((prev) =>
+      prev.map((card) => ({
+        ...card,
+        cells: card.cells.map((cell) => ({ ...cell, marked: false })),
+      }))
+    );
+  };
+
+  const handleSyncWithPlayedSongs = () => {
+    if (!activeGame) return;
+    const playedIds = new Set<string>();
+    if (activeGame.status === 'FINISHED') {
+      activeGame.playlist.forEach((s) => playedIds.add(s.id));
+    } else if (activeGame.status === 'PLAYING' && activeGame.currentIndex >= 0) {
+      for (let i = 0; i <= activeGame.currentIndex; i++) {
+        if (activeGame.playlist[i]) {
+          playedIds.add(activeGame.playlist[i].id);
+        }
+      }
+    }
+
+    setCards((prev) =>
+      prev.map((card) => ({
+        ...card,
+        cells: card.cells.map((cell) => ({
+          ...cell,
+          marked: playedIds.has(cell.songId),
+        })),
+      }))
+    );
+  };
+
+  // Library Handlers (strictly playable songs, capped at 28)
+  const handleAddSong = (songData: Omit<Song, 'id'>) => {
+    setLibrary((prev) => {
+      if (prev.length >= MAX_LIBRARY_SONGS) return prev;
+      const newSong: Song = {
+        id: createUniqueId('song'),
+        ...songData,
+      };
+      return [newSong, ...prev];
+    });
+  };
+
+  const handleUpdateSong = (updated: Song) => {
+    setLibrary((prev) =>
+      prev.map((s) => (s.id === updated.id ? updated : s))
+    );
+  };
+
+  const handleDeleteSong = (id: string) => {
+    setLibrary((prev) => prev.filter((s) => s.id !== id));
+  };
+
+  const handleResetDefaultLibrary = () => {
+    setLibrary([...DEFAULT_SONGS]);
+  };
+
+  const reviewPlayedSongIds = useMemo(() => {
+    if (!activeGame) return [];
+    if (activeGame.status === 'FINISHED') {
+      return activeGame.playlist.map((song) => song.id);
+    }
+    if (activeGame.status === 'PLAYING' && activeGame.currentIndex >= 0) {
+      return activeGame.playlist
+        .slice(0, activeGame.currentIndex + 1)
+        .map((song) => song.id);
+    }
+    return [];
+  }, [activeGame]);
+
+  const handleConfirmBingoWinner = (teamName: string) => {
+    playCelebrationFanfare(settings.soundEnabled);
+    setCelebrationWinnerTeam(teamName);
+  };
+
+  const reviewCounterLabel = useMemo(() => {
+    if (!activeGame) {
+      return `Sin partida iniciada (${playableSongs.length} canciones)`;
+    }
+    if (activeGame.status === 'READY') {
+      return `Partida lista · 0 de ${activeGame.playlist.length}`;
+    }
+    if (activeGame.status === 'FINISHED') {
+      return `Bingo finalizado · ${activeGame.playlist.length} de ${activeGame.playlist.length}`;
+    }
+    return `Canción ${activeGame.currentIndex + 1} de ${activeGame.playlist.length}`;
+  }, [activeGame, playableSongs.length]);
+
+  return (
+    <>
+      <div className="no-print min-h-screen flex flex-col bg-[#FAF8F4] text-[#16231E]">
+        <Header
+          activeSection={activeSection}
+          onSelectSection={setActiveSection}
+          onRequestNewGame={handleRequestNewGame}
+        />
+
+        <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+          {activeSection === 'game' && (
+            <PresenterView
+              activeGame={activeGame}
+              settings={settings}
+              playableCount={playableSongs.length}
+              onUpdateSettings={handleUpdateSettings}
+              onGenerateGame={createBrandNewGame}
+              onStartGame={handleStartGame}
+              onNextSong={handleNextSong}
+              onPrevSong={handlePrevSong}
+              onFixSongYouTube={handleFixSongYouTube}
+              onRequestNewGame={handleRequestNewGame}
+              onOpenReviewCards={() => setReviewModalOpen(true)}
+              onGoToCards={() => setActiveSection('cards')}
+              onGoToLibrary={() => setActiveSection('library')}
+            />
+          )}
+
+          {activeSection === 'cards' && (
+            <CardsView
+              cards={cards}
+              teamCount={settings.teamCount}
+              gridSize={settings.gridSize}
+              showArtist={settings.showArtist}
+              playableCount={playableSongs.length}
+              activeGame={activeGame}
+              onChangeTeamCount={handleChangeTeamCount}
+              onChangeGridSize={handleChangeGridSize}
+              onGenerateNewCards={() =>
+                generateFreshCards(settings.teamCount, settings.gridSize)
+              }
+              onToggleCell={handleToggleCell}
+              onRenameTeam={handleRenameTeam}
+              onClearAllMarks={handleClearAllMarks}
+              onSyncWithPlayedSongs={handleSyncWithPlayedSongs}
+            />
+          )}
+
+          {activeSection === 'library' && (
+            <LibraryView
+              songs={library}
+              volume={settings.volume}
+              onAddSong={handleAddSong}
+              onUpdateSong={handleUpdateSong}
+              onDeleteSong={handleDeleteSong}
+              onResetDefaultLibrary={handleResetDefaultLibrary}
+            />
+          )}
+
+          {activeSection === 'settings' && (
+            <SettingsView
+              settings={settings}
+              playableCount={playableSongs.length}
+              onUpdateSettings={handleUpdateSettings}
+              onOpenLibrary={() => setActiveSection('library')}
+            />
+          )}
+        </main>
+
+        <ConfirmNewGameModal
+          isOpen={confirmNewGameOpen}
+          onCancel={() => setConfirmNewGameOpen(false)}
+          onConfirm={handleConfirmNewGame}
+        />
+
+        <ReviewCardsModal
+          isOpen={reviewModalOpen}
+          cards={cards}
+          playedSongIds={reviewPlayedSongIds}
+          showArtist={settings.showArtist}
+          gameCounterLabel={reviewCounterLabel}
+          onConfirmWinner={handleConfirmBingoWinner}
+          onClose={() => setReviewModalOpen(false)}
+        />
+
+        <BingoCelebrationOverlay
+          winnerTeamName={celebrationWinnerTeam}
+          onClose={() => setCelebrationWinnerTeam(null)}
+        />
+      </div>
+
+      <PrintCardsView cards={cards} showArtist={settings.showArtist} />
+    </>
+  );
+}

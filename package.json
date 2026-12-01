@@ -1,0 +1,29 @@
+{
+  "name": "dinamica-navidad-2026",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/prepare-dist.mjs && vite build bingo --base ./ --outDir ../dist/bingo",
+    "dev": "npm run build && node server.js",
+    "start": "node server.js",
+    "test": "node --test --experimental-test-isolation=none price/test/*.test.js",
+    "check": "tsc --noEmit -p bingo/tsconfig.json"
+  },
+  "dependencies": {
+    "jspdf": "^4.2.1",
+    "lucide-react": "^0.546.0",
+    "react": "^19.0.1",
+    "react-dom": "^19.0.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.3",
+    "@types/node": "^22.14.0",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.1.1",
+    "tailwindcss": "^4.3.3",
+    "typescript": "^7.0.2",
+    "vite": "^8.3.0"
+  }
+}
