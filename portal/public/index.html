@@ -3,85 +3,37 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#0d3328">
-  <title>Juegos de Navidad</title>
+  <meta name="theme-color" content="#082f27">
+  <title>Olimpiadas de Navidad 2026</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Fraunces:opsz,wght@9..144,700;9..144,800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Fraunces:opsz,wght@9..144,700;9..144,800;9..144,900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
   <div class="snow" aria-hidden="true"></div>
   <header class="topbar">
-    <a class="brand" href="#home" data-view="home" aria-label="Ir al inicio">
-      <span class="brand-mark">✦</span>
-      <span><strong>Juegos</strong><small>de Navidad</small></span>
-    </a>
-    <nav class="tabs" aria-label="Actividades">
-      <button class="tab is-active" data-view="home">Inicio</button>
-      <button class="tab" data-view="bingo">Bingo navideño</button>
-      <button class="tab" data-view="price">El precio justo</button>
-      <a class="tab tab-kahoot" href="https://play.kahoot.it/v2/?quizId=12434ca2-ef08-48f7-bb11-7d7d851b5977" target="_blank" rel="noopener noreferrer">¿Quién es más probable que…? <span>↗</span></a>
-    </nav>
+    <button class="brand" data-view="home" aria-label="Ir al inicio"><span class="brand-mark">✦</span><span><strong>Olimpiadas</strong><small>Navidad 2026</small></span></button>
+    <nav class="tabs" aria-label="Navegación principal"><button class="tab is-active" data-view="home">Pruebas</button><button class="tab" data-view="teams">Presentación</button><button class="tab" data-view="control">Control</button><button class="tab tab-ranking" data-open-ranking>Ranking en directo <span>↗</span></button></nav>
   </header>
-
   <main>
     <section id="home" class="view home-view is-active" aria-labelledby="home-title">
-      <div class="hero">
-        <p class="eyebrow">DINÁMICA DE EQUIPO · NAVIDAD 2026</p>
-        <h1 id="home-title">Tres juegos.<br><em>Una gran sobremesa.</em></h1>
-        <p class="intro">Elegid una actividad y que empiece la competición. Todo está preparado para jugar desde este mismo portal.</p>
+      <div class="hero"><p class="eyebrow">DINÁMICA DE EQUIPO · NAVIDAD 2026</p><h1 id="home-title">Tres regalos.<br><em>Tres pruebas secretas.</em></h1><p class="intro" id="sequence-message">Presentad primero a los equipos. Después podréis abrir el primer regalo.</p><div class="hero-actions"><button class="primary-action" data-view="teams">Presentar equipos <span>→</span></button><button class="secondary-action" data-open-ranking>Abrir ranking en otra pantalla ↗</button></div></div>
+      <div class="gift-grid" id="gift-grid" aria-label="Pruebas secretas">
+        <article class="gift-card" data-gift="0"><div class="gift-secret"><span class="gift-number">01</span><div class="gift-box"><i></i><b>🎁</b></div><p>PRUEBA SECRETA</p><h2>Regalo nº 1</h2><button class="unwrap">Abrir regalo</button><small class="gift-status"></small></div><div class="gift-reveal"><span class="challenge-icon">♫</span><p class="card-kicker">MÚSICA + SUERTE</p><h2>Bingo navideño</h2><p>Reconoced las canciones, completad el cartón y cantad bingo antes que nadie.</p><button class="card-action" data-view="bingo">Abrir el bingo <span>→</span></button></div></article>
+        <article class="gift-card" data-gift="1"><div class="gift-secret"><span class="gift-number">02</span><div class="gift-box"><i></i><b>🎁</b></div><p>PRUEBA SECRETA</p><h2>Regalo nº 2</h2><button class="unwrap">Abrir regalo</button><small class="gift-status"></small></div><div class="gift-reveal"><span class="challenge-icon">€</span><p class="card-kicker">INTUICIÓN + PUNTERÍA</p><h2>El precio justo</h2><p>Adivinad el precio de cada producto. La aproximación más cercana suma puntos.</p><button class="card-action" data-view="price">Empezar a jugar <span>→</span></button></div></article>
+        <article class="gift-card" data-gift="2"><div class="gift-secret"><span class="gift-number">03</span><div class="gift-box"><i></i><b>🎁</b></div><p>PRUEBA SECRETA</p><h2>Regalo nº 3</h2><button class="unwrap">Abrir regalo</button><small class="gift-status"></small></div><div class="gift-reveal"><span class="challenge-icon">?</span><p class="card-kicker">RISAS ASEGURADAS</p><h2>¿Quién es más probable que…?</h2><p>La última prueba se juega en Kahoot. El ranking quedará oculto hasta la gran revelación.</p><a class="card-action" href="https://play.kahoot.it/v2/?quizId=12434ca2-ef08-48f7-bb11-7d7d851b5977" target="_blank" rel="noopener noreferrer">Abrir Kahoot <span>↗</span></a></div></article>
       </div>
-
-      <div class="activity-grid">
-        <article class="activity bingo-card">
-          <div class="card-number">01</div>
-          <div class="card-icon">♫</div>
-          <div class="card-copy">
-            <p class="card-kicker">Música + suerte</p>
-            <h2>Bingo navideño</h2>
-            <p>Reconoced las canciones, marcad vuestro cartón y cantad bingo antes que nadie.</p>
-          </div>
-          <button class="card-action" data-view="bingo">Abrir el bingo <span>→</span></button>
-          <span class="status" data-status="bingo"><i></i> Preparando…</span>
-        </article>
-
-        <article class="activity price-card">
-          <div class="card-number">02</div>
-          <div class="card-icon">€</div>
-          <div class="card-copy">
-            <p class="card-kicker">Intuición + puntería</p>
-            <h2>El precio justo</h2>
-            <p>Adivinad el precio de cada producto sin pasaros. La aproximación más cercana gana.</p>
-          </div>
-          <button class="card-action" data-view="price">Empezar a jugar <span>→</span></button>
-          <span class="status" data-status="price"><i></i> Preparando…</span>
-        </article>
-
-        <article class="activity kahoot-card">
-          <div class="card-number">03</div>
-          <div class="card-icon">?</div>
-          <div class="card-copy">
-            <p class="card-kicker">Risas aseguradas</p>
-            <h2>¿Quién es más probable que…?</h2>
-            <p>Un Kahoot para descubrir cuánto os conocéis y señalar al sospechoso habitual.</p>
-          </div>
-          <a class="card-action" href="https://play.kahoot.it/v2/?quizId=12434ca2-ef08-48f7-bb11-7d7d851b5977" target="_blank" rel="noopener noreferrer">Abrir Kahoot <span>↗</span></a>
-          <span class="status is-ready"><i></i> Listo para jugar</span>
-        </article>
-      </div>
-      <p class="footer-note"><span>✦</span> Que gane el mejor equipo — y que nadie discuta por los precios.</p>
     </section>
-
-    <section id="bingo" class="view game-view" aria-label="Bingo navideño">
-      <div class="game-toolbar"><button data-view="home">← Volver al inicio</button><strong>Bingo navideño</strong><a data-open="bingo" target="_blank" rel="noopener">Abrir en ventana nueva ↗</a></div>
-      <div class="frame-wrap"><div class="loader"><span></span><p>Preparando el Bingo…</p></div><iframe title="Bingo navideño" data-frame="bingo" allow="autoplay; fullscreen"></iframe></div>
+    <section id="teams" class="view teams-view" aria-labelledby="teams-title"><div class="section-heading"><div><p class="eyebrow">ANTES DE EMPEZAR</p><h1 id="teams-title">Conozcamos a los equipos</h1></div><button class="secondary-action" data-view="control">Administrar equipos</button></div><div id="team-presentation" class="presentation-stage"></div><div class="presentation-controls"><button id="previous-team">← Anterior</button><span id="presentation-counter"></span><button id="next-team">Siguiente →</button></div><div id="all-teams" class="team-roster"></div><div class="presentation-finish"><button id="finish-presentation" class="reveal-action">Equipos presentados · Activar primera prueba →</button></div></section>
+    <section id="control" class="view control-view" aria-labelledby="control-title">
+      <div class="section-heading"><div><p class="eyebrow">PANEL DEL PRESENTADOR</p><h1 id="control-title">Control de la dinámica</h1></div><button class="primary-action" data-open-ranking>Proyectar ranking ↗</button></div>
+      <div class="control-grid"><section class="panel team-admin-panel"><header><span>01</span><div><h2>Equipos e integrantes</h2><p>Crea los equipos antes de presentarlos.</p></div></header><form id="team-form" class="team-form"><input name="emoji" maxlength="3" value="🎄" aria-label="Emoji"><input name="name" maxlength="40" placeholder="Nombre del equipo" required><input name="members" maxlength="300" placeholder="Integrantes separados por comas"><button>Añadir equipo</button></form><div id="team-admin-list" class="team-admin-list"></div></section><section class="panel sequence-panel"><header><span>02</span><div><h2>Orden de las pruebas</h2><p>Solo se puede abrir el siguiente regalo al cerrar la prueba actual.</p></div></header><div id="sequence-control"></div></section></div>
+      <section class="panel scoring-panel"><header><span>03</span><div><h2>Puntuación en directo</h2><p>El precio justo se sincroniza automáticamente. Puedes corregir cualquier valor manualmente.</p></div></header><div id="score-table"></div></section>
+      <section class="panel finale-panel"><div><p class="eyebrow">ÚLTIMA PRUEBA</p><h2>Final sorpresa</h2><p>Al abrir Kahoot, el ranking se oculta. Introduce sus puntos y revela el resultado cuando todo esté listo.</p></div><div class="finale-actions"><button id="hide-ranking" class="secondary-action">Ocultar ranking</button><button id="reveal-final" class="reveal-action">Revelar ranking final ✦</button><button id="reset-event" class="danger-action">Reiniciar dinámica</button></div></section>
     </section>
-
-    <section id="price" class="view game-view" aria-label="El precio justo">
-      <div class="game-toolbar"><button data-view="home">← Volver al inicio</button><strong>El precio justo</strong><a data-open="price" target="_blank" rel="noopener">Abrir en ventana nueva ↗</a></div>
-      <div class="frame-wrap"><div class="loader"><span></span><p>Preparando El precio justo…</p></div><iframe title="El precio justo" data-frame="price"></iframe></div>
-    </section>
+    <section id="bingo" class="view game-view" aria-label="Bingo navideño"><div class="game-toolbar"><button data-view="home">← Volver a los regalos</button><strong>Bingo navideño</strong><a data-open="bingo" target="_blank" rel="noopener">Abrir en ventana nueva ↗</a></div><div class="frame-wrap"><div class="loader"><span></span><p>Preparando el Bingo…</p></div><iframe title="Bingo navideño" data-frame="bingo" allow="autoplay; fullscreen"></iframe></div></section>
+    <section id="price" class="view game-view" aria-label="El precio justo"><div class="game-toolbar"><button data-view="home">← Volver a los regalos</button><strong>El precio justo</strong><a data-open="price" target="_blank" rel="noopener">Abrir en ventana nueva ↗</a></div><div class="frame-wrap"><div class="loader"><span></span><p>Preparando El precio justo…</p></div><iframe title="El precio justo" data-frame="price"></iframe></div></section>
   </main>
   <script type="module" src="./app.js"></script>
 </body>

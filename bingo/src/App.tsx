@@ -44,15 +44,35 @@ import {
 } from './utils/storage';
 import { isSongPlayable } from './utils/youtube';
 
+const PORTAL_CONTROL_KEY = 'navidad-2026-control-v2';
+
+function loadPortalTeamNames(): string[] {
+  try {
+    const state = JSON.parse(localStorage.getItem(PORTAL_CONTROL_KEY) || 'null');
+    return Array.isArray(state?.teams)
+      ? state.teams.map((team: { name?: unknown }) => String(team.name || '').trim()).filter(Boolean)
+      : [];
+  } catch {
+    return [];
+  }
+}
+
 export default function App() {
+  const [portalTeamNames] = useState<string[]>(() => loadPortalTeamNames());
   const [library, setLibrary] = useState<Song[]>(() => loadLibrary());
-  const [settings, setSettings] = useState<GameSettings>(() => loadSettings());
+  const [settings, setSettings] = useState<GameSettings>(() => {
+    const stored = loadSettings();
+    return portalTeamNames.length ? { ...stored, teamCount: portalTeamNames.length } : stored;
+  });
   const [activeGame, setActiveGame] = useState<ActiveGame | null>(() =>
     loadActiveGame()
   );
   const [cards, setCards] = useState<BingoCard[]>(() => {
     const validIds = new Set(loadLibrary().map((s) => s.id));
-    return loadCards(validIds);
+    return loadCards(validIds).map((card, index) => ({
+      ...card,
+      teamName: portalTeamNames[index] || card.teamName,
+    }));
   });
   const [lastSignatures, setLastSignatures] = useState<LastSignatures>(() =>
     loadLastSignatures()
@@ -118,7 +138,7 @@ export default function App() {
     }
 
     const existingNames =
-      teamNamesOverride ?? cards.map((c) => c.teamName);
+      teamNamesOverride ?? (portalTeamNames.length ? portalTeamNames : cards.map((c) => c.teamName));
 
     const { cards: newCards, cardSortedKeys, cardOrderedKeys } =
       generateBalancedTeamCards(
@@ -166,7 +186,7 @@ export default function App() {
       status: 'READY',
     };
 
-    const existingNames = cards.map((c) => c.teamName);
+    const existingNames = portalTeamNames.length ? portalTeamNames : cards.map((c) => c.teamName);
     const requiredCells = settings.gridSize * settings.gridSize;
 
     if (playlist.length >= requiredCells) {

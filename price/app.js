@@ -4,6 +4,28 @@ const app=document.querySelector('#app');
 const euro=cents=>new Intl.NumberFormat('es-ES',{style:'currency',currency:'EUR'}).format(cents/100);
 const escapeHtml=value=>String(value).replace(/[&<>'"]/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[char]));
 const uid=()=>globalThis.crypto?.randomUUID?.()||`${Date.now()}-${Math.random().toString(16).slice(2)}`;
+const PORTAL_KEY='navidad-2026-control-v2';
+
+function syncTeamsFromPortal(){
+  try{
+    const portal=JSON.parse(localStorage.getItem(PORTAL_KEY));
+    if(!Array.isArray(portal?.teams)||!portal.teams.length)return;
+    saveTeams(portal.teams.map(team=>({id:String(team.id),name:String(team.name),emoji:String(team.emoji||'🎁')})));
+  }catch{}
+}
+
+function syncPortalPriceScores(products,teams,game){
+  try{
+    const portal=JSON.parse(localStorage.getItem(PORTAL_KEY));
+    if(!portal?.scores?.price||!Array.isArray(portal.teams))return;
+    const ranking=calculateRanking(products,teams,game);
+    for(const team of portal.teams){portal.scores.price[team.id]=ranking.find(row=>row.id===team.id)?.score||0}
+    portal.updatedAt=Date.now();
+    localStorage.setItem(PORTAL_KEY,JSON.stringify(portal));
+  }catch{}
+}
+
+function persistGame(game,products,teams){saveGame(game);syncPortalPriceScores(products,teams,game)}
 
 function decorations(){return `<div class="garland" aria-hidden="true">${Array.from({length:16},(_,i)=>`<i class="bulb b${i%4}"></i>`).join('')}</div><div class="snow" aria-hidden="true">${Array.from({length:32},(_,i)=>`<i style="--x:${(i*37)%100}%;--delay:-${i%8}s;--speed:${7+i%6}s"></i>`).join('')}</div>`}
 function viewUrl(view){return `./?view=${view}`}
@@ -20,6 +42,7 @@ async function imageToDataUrl(file){
 }
 
 function renderAdmin(){
+  syncTeamsFromPortal();
   let products=loadProducts(),teams=loadTeams(),editing=null,imageDraft='';
   app.innerHTML=`<div class="admin-page">${header('admin')}<main class="admin-wrap"><section class="admin-intro"><div><span class="eyebrow">PREPARA TU CONCURSO</span><h1>Equipos y productos</h1><p>Configura los participantes y los regalos. Todo queda guardado en este navegador.</p></div><a href="/game" class="btn primary">Abrir el juego →</a></section><div id="storage-warning" class="notice hidden"></div><section class="team-admin"><div><span class="eyebrow">PARTICIPANTES</span><h2>Equipos</h2><p>Durante el juego introducirás la apuesta de cada uno.</p></div><form id="team-form"><input name="team" maxlength="40" placeholder="Nombre del equipo" required><button class="btn primary">＋ Añadir</button></form><div id="team-list" class="team-list"></div></section><section class="products-head"><div><span class="eyebrow">CATÁLOGO</span><h2>Productos del juego</h2></div><button id="new-product" class="btn primary">＋ Añadir producto</button></section><section id="product-list" class="product-list"></section><section class="new-game-box"><div><h3>¿Quieres empezar desde cero?</h3><p>Borra las apuestas y los puntos, pero conserva equipos y productos.</p></div><button id="reset-game" class="btn secondary">Reiniciar puntuaciones</button></section></main><div id="editor"></div></div>`;
   const list=app.querySelector('#product-list'),teamList=app.querySelector('#team-list'),editor=app.querySelector('#editor');
@@ -39,13 +62,15 @@ function renderAdmin(){
   app.querySelector('#new-product').addEventListener('click',()=>openEditor());
   app.querySelector('#team-form').addEventListener('submit',event=>{event.preventDefault();const input=event.currentTarget.elements.team,name=input.value.trim();if(!name)return;teams.push({id:uid(),name,emoji:['🦌','🎄','🎁','⭐','⛄','🔔'][teams.length%6]});saveTeams(teams);input.value='';drawTeams()});
   teamList.addEventListener('click',event=>{const button=event.target.closest('button[data-team-id]');if(!button)return;if(confirm('¿Eliminar este equipo?')){teams=teams.filter(team=>team.id!==button.dataset.teamId);saveTeams(teams);drawTeams()}});
-  app.querySelector('#reset-game').addEventListener('click',()=>{if(confirm('¿Borrar todas las apuestas y puntuaciones?')){saveGame({rounds:{}});alert('Puntuaciones reiniciadas.')}});
+  app.querySelector('#reset-game').addEventListener('click',()=>{if(confirm('¿Borrar todas las apuestas y puntuaciones?')){persistGame({rounds:{}},products,teams);alert('Puntuaciones reiniciadas.')}});
   list.addEventListener('click',event=>{const button=event.target.closest('button');if(!button)return;const {action,id,index}=button.dataset;if(action==='edit')openEditor(products.find(p=>p.id===id));if(action==='delete'&&confirm('¿Eliminar este producto?')){products=removeProduct(products,id);persist();draw()}if(action==='up'||action==='down'){products=moveProduct(products,Number(index),action==='up'?-1:1);persist();draw()}});
   drawTeams();draw();
 }
 
 function renderGame(){
+  syncTeamsFromPortal();
   const products=loadProducts(),teams=loadTeams();let game=loadGame(),index=0,revealed=false,countdown=null,finished=false,timer=null;
+  syncPortalPriceScores(products,teams,game);
   app.innerHTML=`<div class="game-page">${decorations()}${header('game')}<main id="stage" class="stage"></main></div>`;
   const stage=app.querySelector('#stage');
   const currentRound=product=>game.rounds[product.id]||{guesses:{},revealed:false};
@@ -55,7 +80,7 @@ function renderGame(){
     return `<section class="final-screen"><div class="confetti">${Array.from({length:50},(_,i)=>`<i style="--x:${(i*43)%100}%;--c:${['#d51f34','#f4c755','#fff','#169564'][i%4]};--delay:-${i%7}s"></i>`).join('')}</div><span class="eyebrow light">EL PRECIO JUSTO NAVIDEÑO</span><h1>¡TENEMOS GANADORES!</h1><div class="podium">${podium.map(team=>{const place=ranking.indexOf(team)+1;return`<article class="podium-${place}"><span>${team.emoji}</span><b>${place===1?'🥇':place===2?'🥈':'🥉'}</b><h2>${escapeHtml(team.name)}</h2><strong>${team.score} puntos</strong><div>${place}º</div></article>`}).join('')}</div>${rest.length?`<section class="final-ranking"><header><span>CLASIFICACIÓN FINAL</span><small>Todos los equipos</small></header><div>${rest.map((team,i)=>`<article><b>${i+4}º</b><span>${team.emoji}</span><strong>${escapeHtml(team.name)}</strong><em>${team.score} puntos</em><small>${team.wins} ${team.wins===1?'victoria':'victorias'}</small></article>`).join('')}</div></section>`:''}<p>¡Gracias por participar!</p><button id="restart" class="btn gold">Nueva partida</button></section>`;
   }
   function draw(){
-    if(finished){stage.innerHTML=finalMarkup();stage.querySelector('#restart').onclick=()=>{if(confirm('¿Empezar una partida nueva y borrar todas las puntuaciones?')){game={rounds:{}};saveGame(game);index=0;finished=false;revealed=false;draw()}};return}
+    if(finished){stage.innerHTML=finalMarkup();stage.querySelector('#restart').onclick=()=>{if(confirm('¿Empezar una partida nueva y borrar todas las puntuaciones?')){game={rounds:{}};persistGame(game,products,teams);index=0;finished=false;revealed=false;draw()}};return}
     if(!products.length){stage.innerHTML=`<section class="no-products"><span>🎁</span><h1>Prepara primero los productos</h1><p>Entra en administración para añadir los regalos del concurso.</p><a class="btn gold" href="/admin">Ir a administración</a></section>`;return}
     const product=products[index];
     const round=currentRound(product);revealed=Boolean(round.revealed);const results=revealed?roundResults(product,teams,round.guesses):[];const winners=results.filter(result=>result.position===1);
@@ -64,9 +89,9 @@ function renderGame(){
     stage.querySelector('#previous').onclick=()=>go(-1);stage.querySelector('#next').onclick=()=>go(1);stage.querySelector('#fullscreen').onclick=()=>document.documentElement.requestFullscreen?.();stage.querySelector('#reveal')?.addEventListener('click',reveal);
     stage.querySelectorAll('.bet-line input').forEach(input=>input.addEventListener('change',commitGuesses));
   }
-  function commitGuesses(){if(!products[index])return;const product=products[index],round=currentRound(product);round.guesses={...(round.guesses||{})};stage.querySelectorAll('input[data-team]').forEach(input=>{const raw=input.value.trim().replace(',','.');if(/^\d{1,7}(\.\d{1,2})?$/.test(raw))round.guesses[input.dataset.team]=Math.round(Number(raw)*100);else delete round.guesses[input.dataset.team]});game.rounds[product.id]=round;saveGame(game)}
+  function commitGuesses(){if(!products[index])return;const product=products[index],round=currentRound(product);round.guesses={...(round.guesses||{})};stage.querySelectorAll('input[data-team]').forEach(input=>{const raw=input.value.trim().replace(',','.');if(/^\d{1,7}(\.\d{1,2})?$/.test(raw))round.guesses[input.dataset.team]=Math.round(Number(raw)*100);else delete round.guesses[input.dataset.team]});game.rounds[product.id]=round;persistGame(game,products,teams)}
   function go(delta){clearInterval(timer);commitGuesses();if(delta>0&&index===products.length-1){if(revealed){finished=true;draw()}return}index=Math.max(0,Math.min(products.length-1,index+delta));revealed=Boolean(currentRound(products[index]).revealed);countdown=null;draw()}
-  function reveal(){if(revealed||countdown!==null)return;commitGuesses();const round=currentRound(products[index]),missing=teams.filter(team=>round.guesses?.[team.id]==null);if(teams.length<2||missing.length){const error=stage.querySelector('#round-error');if(error)error.textContent=teams.length<2?'Añade al menos dos equipos desde Administración.':`Faltan ${missing.length} ${missing.length===1?'apuesta':'apuestas'}.`;return}countdown=3;draw();timer=setInterval(()=>{countdown-=1;if(countdown<=0){clearInterval(timer);countdown=null;revealed=true;const finalRound=currentRound(products[index]);finalRound.revealed=true;game.rounds[products[index].id]=finalRound;saveGame(game)}draw()},900)}
+  function reveal(){if(revealed||countdown!==null)return;commitGuesses();const round=currentRound(products[index]),missing=teams.filter(team=>round.guesses?.[team.id]==null);if(teams.length<2||missing.length){const error=stage.querySelector('#round-error');if(error)error.textContent=teams.length<2?'Añade al menos dos equipos desde Administración.':`Faltan ${missing.length} ${missing.length===1?'apuesta':'apuestas'}.`;return}countdown=3;draw();timer=setInterval(()=>{countdown-=1;if(countdown<=0){clearInterval(timer);countdown=null;revealed=true;const finalRound=currentRound(products[index]);finalRound.revealed=true;game.rounds[products[index].id]=finalRound;persistGame(game,products,teams)}draw()},900)}
   window.addEventListener('keydown',event=>{if(event.target.matches('input,textarea'))return;if(event.key==='ArrowLeft')go(-1);if(event.key==='ArrowRight')go(1);if((event.key==='Enter'||event.key===' ')&&!revealed)reveal();if(event.key==='f'||event.key==='F')document.documentElement.requestFullscreen?.()});
   draw();
 }

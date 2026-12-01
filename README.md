@@ -6,6 +6,10 @@ Portal único para las actividades de Navidad del equipo:
 - El Precio Justo navideño.
 - Acceso al Kahoot «¿Quién es más probable que…?».
 
+Incluye un panel de presentador para crear equipos e integrantes, presentación a pantalla completa, desbloqueo secuencial de pruebas y puntuación en directo. El ranking se abre en una ventana independiente, se oculta durante Kahoot y permite una revelación final sorpresa.
+
+Los datos de la dinámica se guardan en el navegador del presentador. Para mantener sincronizado el ranking, abre sus dos ventanas desde el mismo navegador y dispositivo.
+
 ## Ejecutar en local
 
 ```bash
