@@ -15,6 +15,7 @@ const STORAGE_KEYS = {
   activeGame: 'bingo_navideno_active_game_v3',
   cards: 'bingo_navideno_cards_v2',
   lastSignatures: 'bingo_navideno_last_sig_v2',
+  finishOrder: 'bingo_navideno_finish_order_v1',
 } as const;
 
 export const DEFAULT_SETTINGS: GameSettings = {
@@ -216,6 +217,20 @@ export function loadCards(validSongIds?: ReadonlySet<string>): BingoCard[] {
 
 export function saveCards(cards: BingoCard[]): void {
   safeWriteJson(STORAGE_KEYS.cards, cards);
+}
+
+export function loadFinishOrder(gameId?: string): string[] {
+  const parsed = safeReadJson<{ gameId: string; teams: string[] }>(STORAGE_KEYS.finishOrder);
+  if (!parsed || parsed.gameId !== gameId || !Array.isArray(parsed.teams)) return [];
+  return parsed.teams.map(String).map(name => name.trim()).filter(Boolean);
+}
+
+export function saveFinishOrder(gameId: string | undefined, teams: string[]): void {
+  if (!gameId) {
+    safeWriteJson(STORAGE_KEYS.finishOrder, null);
+    return;
+  }
+  safeWriteJson(STORAGE_KEYS.finishOrder, { gameId, teams });
 }
 
 export function loadLastSignatures(): LastSignatures {

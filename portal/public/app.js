@@ -19,7 +19,7 @@ const channel = 'BroadcastChannel' in window ? new BroadcastChannel(CHANNEL_NAME
 
 const emptyScores = () => ({ bingo: {}, price: {}, kahoot: {} });
 const defaultBingoSettings = () => ({ gridSize: 4, showArtist: true, soundEnabled: true, clipDurationSeconds: 15, volume: 80 });
-const defaultState = () => ({ teams: [], scores: emptyScores(), bingoSettings: defaultBingoSettings(), presentationDone: false, unlocked: 0, canOpen: true, rankingMode: 'live', finalRevealed: false, updatedAt: Date.now() });
+const defaultState = () => ({ teams: [], scores: emptyScores(), bingoSettings: defaultBingoSettings(), presentationDone: false, revealedGifts: [], unlocked: 0, canOpen: true, rankingMode: 'live', finalRevealed: false, updatedAt: Date.now() });
 
 function normalizeState(value) {
   const base = defaultState();
@@ -42,7 +42,11 @@ function normalizeState(value) {
       ? Math.max(0, Math.min(100, Math.round(Number(rawBingo.volume))))
       : 80,
   };
-  return { teams, scores, bingoSettings, presentationDone: Boolean(value.presentationDone), unlocked: Math.max(0, Math.min(3, Number(value.unlocked) || 0)), canOpen: value.canOpen !== false, rankingMode: value.rankingMode === 'hidden' ? 'hidden' : value.rankingMode === 'final' ? 'final' : 'live', finalRevealed: Boolean(value.finalRevealed), updatedAt: Number(value.updatedAt) || Date.now() };
+  const legacyUnlocked = Math.max(0, Math.min(3, Number(value.unlocked) || 0));
+  const revealedGifts = Array.isArray(value.revealedGifts)
+    ? [...new Set(value.revealedGifts.map(Number).filter(index => Number.isInteger(index) && index >= 0 && index < 3))]
+    : Array.from({ length: legacyUnlocked }, (_, index) => index);
+  return { teams, scores, bingoSettings, presentationDone: Boolean(value.presentationDone), revealedGifts, unlocked: revealedGifts.length, canOpen: true, rankingMode: value.rankingMode === 'hidden' ? 'hidden' : value.rankingMode === 'final' ? 'final' : 'live', finalRevealed: Boolean(value.finalRevealed), updatedAt: Number(value.updatedAt) || Date.now() };
 }
 
 function readState() {
@@ -146,30 +150,28 @@ function startPortal() {
   function renderGifts() {
     document.querySelectorAll('[data-gift]').forEach(card => {
       const index = Number(card.dataset.gift);
-      const revealed = index < state.unlocked;
-      const available = index === state.unlocked && state.canOpen && state.teams.length > 0 && state.presentationDone;
+      const revealed = state.revealedGifts.includes(index);
+      const available = !revealed && state.teams.length > 0 && state.presentationDone;
       card.classList.toggle('is-revealed', revealed);
-      card.classList.toggle('is-known', revealed);
       card.classList.toggle('is-available', available);
       card.classList.toggle('is-locked', !revealed && !available);
       const status = card.querySelector('.gift-status');
-      status.textContent = available ? 'Listo para abrir' : !state.teams.length && index === 0 ? 'Añade primero los equipos' : !state.presentationDone && index === 0 ? 'Presenta primero los equipos' : 'Bloqueado';
+      status.textContent = available ? 'Listo para abrir' : !state.teams.length ? 'Añade primero los equipos' : !state.presentationDone ? 'Presenta primero los equipos' : '';
       card.querySelector('.unwrap').disabled = !available;
     });
     const message = document.querySelector('#sequence-message');
     if (!state.teams.length) message.textContent = 'Presentad primero a los equipos. Después podréis abrir el primer regalo.';
     else if (!state.presentationDone) message.textContent = 'Los equipos están creados. Realizad su presentación antes de abrir el primer regalo.';
-    else if (state.unlocked === 0) message.textContent = 'Los equipos están preparados. Ya podéis descubrir la primera prueba.';
-    else if (state.unlocked === 3) message.textContent = 'Todas las pruebas han sido reveladas. El desenlace está en vuestras manos.';
-    else if (!state.canOpen) message.textContent = 'Prueba en curso. El presentador desbloqueará el siguiente regalo al terminar.';
-    else message.textContent = 'La siguiente prueba ya está preparada. ¿Abrimos el regalo?';
+    else if (state.revealedGifts.length === 0) message.textContent = 'Los tres regalos están desbloqueados. Haced clic para descubrir qué prueba esconden.';
+    else if (state.revealedGifts.length === 3) message.textContent = 'Todas las pruebas han sido reveladas. El desenlace está en vuestras manos.';
+    else message.textContent = 'Los regalos restantes siguen preparados. Su contenido continúa oculto hasta abrirlos.';
   }
 
   function unwrapGift(index) {
-    if (index !== state.unlocked || !state.canOpen || !state.teams.length || !state.presentationDone) return;
-    state.unlocked += 1;
-    state.canOpen = false;
-    if (state.unlocked === 3) { state.rankingMode = 'hidden'; state.finalRevealed = false; }
+    if (state.revealedGifts.includes(index) || !state.teams.length || !state.presentationDone) return;
+    state.revealedGifts.push(index);
+    state.unlocked = state.revealedGifts.length;
+    if (index === 2) { state.rankingMode = 'hidden'; state.finalRevealed = false; }
     saveState(); renderAll();
   }
 
@@ -196,8 +198,7 @@ function startPortal() {
     const admin = document.querySelector('#team-admin-list');
     admin.innerHTML = state.teams.length ? state.teams.map(team => `<article class="admin-team"><div class="admin-team-head"><span>${escapeHtml(team.emoji)}</span><div><strong>${escapeHtml(team.name)}</strong><small>${team.members.length} integrantes</small></div><button data-delete-team="${team.id}" title="Eliminar equipo">×</button></div><div class="member-chips">${team.members.map((member, index) => `<span>${escapeHtml(member)}<button data-remove-member="${team.id}" data-member-index="${index}">×</button></span>`).join('')}</div><form data-member-form="${team.id}"><input name="member" maxlength="50" placeholder="Añadir integrante"><button>＋</button></form></article>`).join('') : '<div class="admin-empty">Añade el primer equipo para comenzar.</div>';
     const sequence = document.querySelector('#sequence-control');
-    const active = state.unlocked ? state.unlocked - 1 : 0;
-    sequence.innerHTML = `<ol>${challenges.map((challenge, index) => `<li class="${index < state.unlocked ? 'done' : index === state.unlocked && state.canOpen ? 'ready' : ''}"><b>${index < state.unlocked ? '✓' : index + 1}</b><span>${index < state.unlocked ? challengeNames[challenge] : 'Prueba secreta'}<small>${index < state.unlocked ? 'Regalo abierto' : index === state.unlocked && state.canOpen ? 'Lista para abrir' : 'Bloqueada'}</small></span></li>`).join('')}</ol>${state.unlocked > 0 && state.unlocked < 3 && !state.canOpen ? `<button id="complete-challenge" class="complete-action">Finalizar ${challengeNames[challenges[active]]} y preparar siguiente →</button>` : state.unlocked === 0 ? '<p class="sequence-hint">Abre el primer regalo desde la pantalla de pruebas.</p>' : state.unlocked === 3 ? '<p class="sequence-hint">Todas las pruebas están abiertas.</p>' : '<p class="sequence-hint">El siguiente regalo está listo en la pantalla principal.</p>'}`;
+    sequence.innerHTML = `<ol>${challenges.map((challenge, index) => { const revealed = state.revealedGifts.includes(index); return `<li class="${revealed ? 'done' : 'ready'}"><b>${revealed ? '✓' : index + 1}</b><span>${revealed ? challengeNames[challenge] : 'Prueba secreta'}<small>${revealed ? 'Regalo abierto' : 'Desbloqueado · nombre oculto'}</small></span></li>`; }).join('')}</ol><p class="sequence-hint">Los tres regalos pueden abrirse. Cada nombre se descubre al hacer clic.</p>`;
     renderScores();
     renderBingoSettings();
     document.querySelector('#hide-ranking').disabled = state.rankingMode === 'hidden' && !state.finalRevealed;
@@ -339,9 +340,10 @@ function startPortal() {
   document.querySelector('#finish-presentation').addEventListener('click', () => { if (!state.teams.length) return; state.presentationDone = true; saveState(); renderAll(); showView('home'); });
   document.querySelector('#hide-ranking').addEventListener('click', () => { state.rankingMode = 'hidden'; state.finalRevealed = false; saveState(); renderControl(); });
   document.querySelector('#reveal-final').addEventListener('click', () => { state.rankingMode = 'final'; state.finalRevealed = true; saveState(); renderControl(); openRanking(); });
-  document.querySelector('#reset-event').addEventListener('click', () => { if (!confirm('¿Reiniciar pruebas y puntuaciones? Los equipos se conservarán.')) return; state.scores = emptyScores(); for (const challenge of challenges) for (const team of state.teams) state.scores[challenge][team.id] = 0; state.presentationDone = false; state.unlocked = 0; state.canOpen = true; state.rankingMode = 'live'; state.finalRevealed = false; saveState(); renderAll(); showView('teams'); });
+  document.querySelector('#reset-event').addEventListener('click', () => { if (!confirm('¿Reiniciar pruebas y puntuaciones? Los equipos se conservarán.')) return; state.scores = emptyScores(); for (const challenge of challenges) for (const team of state.teams) state.scores[challenge][team.id] = 0; state.presentationDone = false; state.revealedGifts = []; state.unlocked = 0; state.canOpen = true; state.rankingMode = 'live'; state.finalRevealed = false; saveState(); renderAll(); showView('teams'); });
 
   window.addEventListener('storage', event => { if (event.key === CONTROL_KEY) { state = readState(); renderAll(); } });
   channel && (channel.onmessage = event => { state = normalizeState(event.data); renderAll(); });
-  showView(screenMode === 'control' ? 'control' : (location.hash.slice(1) || 'home'), false); renderAll(); setupFirebase();
+  const initialView = screenMode === 'control' ? 'control' : (location.hash.slice(1) === 'control' ? 'home' : (location.hash.slice(1) || 'home'));
+  showView(initialView, false); renderAll(); setupFirebase();
 }

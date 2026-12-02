@@ -13,6 +13,7 @@ interface ReviewCardsModalProps {
   playedSongIds: readonly string[];
   showArtist: boolean;
   gameCounterLabel: string;
+  confirmedTeams: readonly string[];
   onConfirmWinner: (teamName: string) => void;
   onClose: () => void;
 }
@@ -23,6 +24,7 @@ export function ReviewCardsModal({
   playedSongIds,
   showArtist,
   gameCounterLabel,
+  confirmedTeams,
   onConfirmWinner,
   onClose,
 }: ReviewCardsModalProps) {
@@ -114,6 +116,10 @@ export function ReviewCardsModal({
               }`}
             >
               {cards.map((card) => {
+                const confirmedPosition = confirmedTeams.findIndex(
+                  name => name.localeCompare(card.teamName, undefined, { sensitivity: 'base' }) === 0
+                );
+                const confirmedPoints = [10, 8, 5, 3][confirmedPosition] ?? 0;
                 const achievement = evaluateCardAgainstPlayedIds(card, playedSet);
                 const isValidatedBingo =
                   card.cells.length > 0 &&
@@ -247,14 +253,20 @@ export function ReviewCardsModal({
                           <Trophy className="h-5 w-5 text-[#C59B38] shrink-0" />
                           <span>¡Cartón validado al 100%!</span>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => onConfirmWinner(card.teamName)}
-                          className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#B91C1C] px-6 py-2.5 text-sm font-bold tracking-wide text-white shadow-sm transition-colors hover:bg-[#991B1B] whitespace-nowrap shrink-0"
-                        >
-                          <Trophy className="h-4 w-4 text-[#FCD34D]" />
-                          BINGO CORRECTO
-                        </button>
+                        {confirmedPosition >= 0 ? (
+                          <span className="inline-flex min-h-[44px] items-center rounded-xl bg-[#0E3A2D] px-6 py-2.5 text-sm font-bold text-white">
+                            Puesto {confirmedPosition + 1} · {confirmedPoints} puntos
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => onConfirmWinner(card.teamName)}
+                            className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#B91C1C] px-6 py-2.5 text-sm font-bold tracking-wide text-white shadow-sm transition-colors hover:bg-[#991B1B] whitespace-nowrap shrink-0"
+                          >
+                            <Trophy className="h-4 w-4 text-[#FCD34D]" />
+                            Confirmar puesto {confirmedTeams.length + 1}
+                          </button>
+                        )}
                       </div>
                     )}
                   </article>

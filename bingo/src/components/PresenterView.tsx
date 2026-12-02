@@ -26,6 +26,7 @@ interface PresenterViewProps {
   activeGame: ActiveGame | null;
   settings: GameSettings;
   playableCount: number;
+  canFinishBingo: boolean;
   onUpdateSettings: (partial: Partial<GameSettings>) => void;
   onGenerateGame: () => void;
   onStartGame: () => void;
@@ -51,6 +52,7 @@ export function PresenterView({
   activeGame,
   settings,
   playableCount,
+  canFinishBingo,
   onUpdateSettings,
   onGenerateGame,
   onStartGame,
@@ -108,7 +110,7 @@ export function PresenterView({
 
   const playedSongs = activeGame
     ? isFinished
-      ? activeGame.playlist
+      ? activeGame.playlist.slice(0, Math.max(0, activeGame.currentIndex + 1))
       : activeGame.currentIndex >= 0
         ? activeGame.playlist.slice(0, activeGame.currentIndex + 1)
         : []
@@ -630,8 +632,8 @@ export function PresenterView({
                   className="inline-flex min-h-[52px] items-center justify-center gap-2 rounded-xl bg-[#B91C1C] px-6 py-3 text-base font-bold tracking-wide text-white shadow-md transition-colors hover:bg-[#991B1B] disabled:cursor-not-allowed disabled:bg-[#5E2828] disabled:opacity-50 whitespace-nowrap"
                 >
                   <span>
-                    {isPlayingState &&
-                    activeGame.currentIndex === activeGame.playlist.length - 1
+                    {canFinishBingo || (isPlayingState &&
+                    activeGame.currentIndex === activeGame.playlist.length - 1)
                       ? 'Finalizar bingo'
                       : 'Siguiente canción'}
                   </span>

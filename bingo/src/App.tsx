@@ -33,11 +33,13 @@ import {
 import {
   loadActiveGame,
   loadCards,
+  loadFinishOrder,
   loadLastSignatures,
   loadLibrary,
   loadSettings,
   saveActiveGame,
   saveCards,
+  saveFinishOrder,
   saveLastSignatures,
   saveLibrary,
   saveSettings,
@@ -51,6 +53,35 @@ import {
 } from '../../shared/firebase-client.js';
 
 const PORTAL_CONTROL_KEY = 'navidad-2026-control-v2';
+const PORTAL_CHANNEL_NAME = 'navidad-2026-live';
+const BINGO_POINTS = [10, 8, 5, 3] as const;
+
+function comparableName(value: unknown): string {
+  return String(value || '').trim().toLocaleLowerCase('es').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+}
+
+function publishBingoScores(finishOrder: string[]): void {
+  try {
+    const state = JSON.parse(localStorage.getItem(PORTAL_CONTROL_KEY) || 'null');
+    if (!state || !Array.isArray(state.teams)) return;
+    state.scores ||= {};
+    state.scores.bingo ||= {};
+    for (const team of state.teams) state.scores.bingo[team.id] = 0;
+    finishOrder.forEach((teamName, index) => {
+      const team = state.teams.find((candidate: { name?: unknown }) => comparableName(candidate.name) === comparableName(teamName));
+      if (team) state.scores.bingo[team.id] = BINGO_POINTS[index] ?? 0;
+    });
+    state.updatedAt = Date.now();
+    localStorage.setItem(PORTAL_CONTROL_KEY, JSON.stringify(state));
+    if ('BroadcastChannel' in window) {
+      const channel = new BroadcastChannel(PORTAL_CHANNEL_NAME);
+      channel.postMessage(state);
+      channel.close();
+    }
+  } catch {
+    // El panel mantiene la edición manual como alternativa si el estado estuviera dañado.
+  }
+}
 
 function loadPortalTeamNames(): string[] {
   try {
@@ -80,6 +111,9 @@ export default function App() {
       teamName: portalTeamNames[index] || card.teamName,
     }));
   });
+  const [bingoFinishOrder, setBingoFinishOrder] = useState<string[]>(() =>
+    loadFinishOrder(loadActiveGame()?.id)
+  );
   const [lastSignatures, setLastSignatures] = useState<LastSignatures>(() =>
     loadLastSignatures()
   );
@@ -102,6 +136,7 @@ export default function App() {
     () => library.filter((s) => isSongPlayable(s)),
     [library]
   );
+  const canFinishBingo = cards.length > 0 && bingoFinishOrder.length >= cards.length;
 
   // Persist independent stores to localStorage whenever they change
   useEffect(() => {
@@ -129,6 +164,10 @@ export default function App() {
   useEffect(() => {
     saveCards(cards);
   }, [cards]);
+
+  useEffect(() => {
+    saveFinishOrder(activeGame?.id, bingoFinishOrder);
+  }, [activeGame?.id, bingoFinishOrder]);
 
   useEffect(() => {
     saveLastSignatures(lastSignatures);
@@ -210,6 +249,7 @@ export default function App() {
       );
 
     setCards(newCards);
+    setBingoFinishOrder([]);
     setLastSignatures((prev) => ({
       ...prev,
       lastCardSortedKeys: cardSortedKeys,
@@ -277,6 +317,7 @@ export default function App() {
     }
 
     setActiveGame(nextGame);
+    setBingoFinishOrder([]);
     setActiveSection('game');
   };
 
@@ -311,10 +352,20 @@ export default function App() {
       return;
     }
 
+    if (canFinishBingo) {
+      publishBingoScores(bingoFinishOrder);
+      playBingoFanfare(settings.soundEnabled);
+      setActiveGame({ ...activeGame, status: 'FINISHED' });
+      return;
+    }
+
     const nextIdx = activeGame.currentIndex + 1;
     if (nextIdx >= activeGame.playlist.length) {
-      const allCardsComplete = cards.length > 0 && cards.every((card) => evaluateCardBingo(card).hasBingo);
-      if (!allCardsComplete) return;
+      if (!canFinishBingo) {
+        setReviewModalOpen(true);
+        return;
+      }
+      publishBingoScores(bingoFinishOrder);
       playBingoFanfare(settings.soundEnabled);
       setActiveGame({
         ...activeGame,
@@ -338,7 +389,7 @@ export default function App() {
       setActiveGame({
         ...activeGame,
         status: 'PLAYING',
-        currentIndex: Math.max(0, activeGame.playlist.length - 1),
+        currentIndex: Math.max(0, activeGame.currentIndex),
       });
       return;
     }
@@ -425,6 +476,7 @@ export default function App() {
   };
 
   const handleClearAllMarks = () => {
+    setBingoFinishOrder([]);
     setCards((prev) =>
       prev.map((card) => ({
         ...card,
@@ -496,7 +548,9 @@ export default function App() {
   const reviewPlayedSongIds = useMemo(() => {
     if (!activeGame) return [];
     if (activeGame.status === 'FINISHED') {
-      return activeGame.playlist.map((song) => song.id);
+      return activeGame.playlist
+        .slice(0, Math.max(0, activeGame.currentIndex + 1))
+        .map((song) => song.id);
     }
     if (activeGame.status === 'PLAYING' && activeGame.currentIndex >= 0) {
       return activeGame.playlist
@@ -507,6 +561,8 @@ export default function App() {
   }, [activeGame]);
 
   const handleConfirmBingoWinner = (teamName: string) => {
+    if (bingoFinishOrder.some(name => name.localeCompare(teamName, undefined, { sensitivity: 'base' }) === 0)) return;
+    setBingoFinishOrder(prev => [...prev, teamName]);
     playCelebrationFanfare(settings.soundEnabled);
     setCelebrationWinnerTeam(teamName);
   };
@@ -519,7 +575,7 @@ export default function App() {
       return `Partida lista · 0 de ${activeGame.playlist.length}`;
     }
     if (activeGame.status === 'FINISHED') {
-      return `Bingo finalizado · ${activeGame.playlist.length} de ${activeGame.playlist.length}`;
+      return `Bingo finalizado · ${Math.max(0, activeGame.currentIndex + 1)} de ${activeGame.playlist.length}`;
     }
     return `Canción ${activeGame.currentIndex + 1} de ${activeGame.playlist.length}`;
   }, [activeGame, playableSongs.length]);
@@ -539,6 +595,7 @@ export default function App() {
               activeGame={activeGame}
               settings={settings}
               playableCount={playableSongs.length}
+              canFinishBingo={canFinishBingo}
               onUpdateSettings={handleUpdateSettings}
               onGenerateGame={createBrandNewGame}
               onStartGame={handleStartGame}
@@ -606,6 +663,7 @@ export default function App() {
           playedSongIds={reviewPlayedSongIds}
           showArtist={settings.showArtist}
           gameCounterLabel={reviewCounterLabel}
+          confirmedTeams={bingoFinishOrder}
           onConfirmWinner={handleConfirmBingoWinner}
           onClose={() => setReviewModalOpen(false)}
         />
