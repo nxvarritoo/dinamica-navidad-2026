@@ -269,6 +269,12 @@ function startPortal() {
       state.bingoSettings[key] = raw === 'true' ? true : raw === 'false' ? false : Number(raw);
       saveState(); renderBingoSettings(); void syncRemoteSettings(); return;
     }
+    const bingoTool = event.target.closest('[data-open-bingo-section]');
+    if (bingoTool) {
+      const section = bingoTool.dataset.openBingoSection;
+      window.open(`${serviceUrls.bingo}?section=${encodeURIComponent(section)}`, '_blank', 'noopener');
+      return;
+    }
   });
 
   document.querySelector('#team-form').addEventListener('submit', event => {

@@ -84,7 +84,11 @@ export default function App() {
     loadLastSignatures()
   );
 
-  const [activeSection, setActiveSection] = useState<AppSection>('game');
+  const requestedSection = new URLSearchParams(window.location.search).get('section');
+  const initialSection: AppSection = ['game', 'cards', 'library', 'settings'].includes(requestedSection || '')
+    ? requestedSection as AppSection
+    : 'game';
+  const [activeSection, setActiveSection] = useState<AppSection>(initialSection);
   const [confirmNewGameOpen, setConfirmNewGameOpen] = useState(false);
   const [reviewModalOpen, setReviewModalOpen] = useState(false);
   const [celebrationWinnerTeam, setCelebrationWinnerTeam] = useState<string | null>(
