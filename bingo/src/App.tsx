@@ -313,6 +313,8 @@ export default function App() {
 
     const nextIdx = activeGame.currentIndex + 1;
     if (nextIdx >= activeGame.playlist.length) {
+      const allCardsComplete = cards.length > 0 && cards.every((card) => evaluateCardBingo(card).hasBingo);
+      if (!allCardsComplete) return;
       playBingoFanfare(settings.soundEnabled);
       setActiveGame({
         ...activeGame,

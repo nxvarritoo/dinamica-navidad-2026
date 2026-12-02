@@ -62,7 +62,8 @@ const escapeHtml = value => String(value).replace(/[&<>'"]/g, char => ({ '&': '&
 const totalFor = team => challenges.reduce((sum, challenge) => sum + (Number(state.scores[challenge][team.id]) || 0), 0);
 const rankedTeams = () => [...state.teams].sort((a, b) => totalFor(b) - totalFor(a) || a.name.localeCompare(b.name));
 
-if (new URLSearchParams(location.search).get('screen') === 'ranking') {
+const screenMode = new URLSearchParams(location.search).get('screen');
+if (screenMode === 'ranking') {
   startRankingScreen();
 } else {
   startPortal();
@@ -93,6 +94,12 @@ function startRankingScreen() {
 }
 
 function startPortal() {
+  if (screenMode === 'control') {
+    document.body.classList.add('private-control-window');
+    const controlTab = document.querySelector('.tabs [data-view="control"]');
+    if (controlTab) controlTab.classList.add('is-active');
+    document.querySelectorAll('.view').forEach(view => view.classList.toggle('is-active', view.id === 'control'));
+  }
   const views = [...document.querySelectorAll('.view')];
   const tabs = [...document.querySelectorAll('.tab[data-view]')];
   const loadedFrames = new Set();
@@ -131,6 +138,10 @@ function startPortal() {
     const url = new URL(location.href); url.search = '?screen=ranking'; url.hash = '';
     window.open(url, 'navidad-ranking', 'popup=yes,width=1500,height=950');
   }
+  function openControl() {
+    const url = new URL(location.href); url.search = '?screen=control'; url.hash = '';
+    window.open(url, 'navidad-control', 'popup=yes,width=1350,height=950');
+  }
 
   function renderGifts() {
     document.querySelectorAll('[data-gift]').forEach(card => {
@@ -138,6 +149,7 @@ function startPortal() {
       const revealed = index < state.unlocked;
       const available = index === state.unlocked && state.canOpen && state.teams.length > 0 && state.presentationDone;
       card.classList.toggle('is-revealed', revealed);
+      card.classList.toggle('is-known', revealed);
       card.classList.toggle('is-available', available);
       card.classList.toggle('is-locked', !revealed && !available);
       const status = card.querySelector('.gift-status');
@@ -171,7 +183,7 @@ function startPortal() {
     }
     presentationIndex = Math.max(0, Math.min(presentationIndex, state.teams.length - 1));
     const team = state.teams[presentationIndex];
-    stage.innerHTML = `<article class="featured-team" style="--team-index:${presentationIndex}"><p>EQUIPO ${String(presentationIndex + 1).padStart(2, '0')}</p><span>${escapeHtml(team.emoji)}</span><h2>${escapeHtml(team.name)}</h2><div>${team.members.length ? team.members.map(member => `<b>${escapeHtml(member)}</b>`).join('') : '<b>Integrantes por confirmar</b>'}</div></article>`;
+    stage.innerHTML = `<article class="featured-team" style="--team-index:${presentationIndex}"><p>EQUIPO ${String(presentationIndex + 1).padStart(2, '0')}</p><span>${escapeHtml(team.emoji)}</span><h2>${escapeHtml(team.name)}</h2><div>${team.members.length ? team.members.map(member => `<b>${escapeHtml(member)}</b>`).join('') : '<b>Integrantes por confirmar</b>'}</div><small class="hosts-line">Presentan Lydia y Navarrito</small></article>`;
     counter.textContent = `${presentationIndex + 1} / ${state.teams.length}`;
     document.querySelector('#finish-presentation').disabled = false;
     document.querySelector('#finish-presentation').textContent = state.presentationDone ? 'Presentación completada ✓' : 'Equipos presentados · Activar primera prueba →';
@@ -248,7 +260,7 @@ function startPortal() {
 
   document.addEventListener('click', event => {
     const viewButton = event.target.closest('[data-view]');
-    if (viewButton) { event.preventDefault(); showView(viewButton.dataset.view); return; }
+    if (viewButton) { event.preventDefault(); if (viewButton.dataset.view === 'control') { openControl(); return; } showView(viewButton.dataset.view); return; }
     if (event.target.closest('[data-open-ranking]')) { openRanking(); return; }
     const gift = event.target.closest('[data-gift] .unwrap');
     if (gift) { unwrapGift(Number(gift.closest('[data-gift]').dataset.gift)); return; }
@@ -331,5 +343,5 @@ function startPortal() {
 
   window.addEventListener('storage', event => { if (event.key === CONTROL_KEY) { state = readState(); renderAll(); } });
   channel && (channel.onmessage = event => { state = normalizeState(event.data); renderAll(); });
-  showView(location.hash.slice(1) || 'home', false); renderAll(); setupFirebase();
+  showView(screenMode === 'control' ? 'control' : (location.hash.slice(1) || 'home'), false); renderAll(); setupFirebase();
 }
