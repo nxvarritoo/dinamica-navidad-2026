@@ -2,6 +2,7 @@ import { DEFAULT_SONGS, MAX_LIBRARY_SONGS } from '../data/defaultSongs';
 import type {
   ActiveGame,
   BingoCard,
+  BingoPlacement,
   ClipDurationSeconds,
   GameSettings,
   LastSignatures,
@@ -15,7 +16,8 @@ const STORAGE_KEYS = {
   activeGame: 'bingo_navideno_active_game_v3',
   cards: 'bingo_navideno_cards_v2',
   lastSignatures: 'bingo_navideno_last_sig_v2',
-  finishOrder: 'bingo_navideno_finish_order_v1',
+  finishOrder: 'bingo_navideno_finish_order_v2',
+  legacyFinishOrder: 'bingo_navideno_finish_order_v1',
 } as const;
 
 export const DEFAULT_SETTINGS: GameSettings = {
@@ -219,18 +221,32 @@ export function saveCards(cards: BingoCard[]): void {
   safeWriteJson(STORAGE_KEYS.cards, cards);
 }
 
-export function loadFinishOrder(gameId?: string): string[] {
-  const parsed = safeReadJson<{ gameId: string; teams: string[] }>(STORAGE_KEYS.finishOrder);
-  if (!parsed || parsed.gameId !== gameId || !Array.isArray(parsed.teams)) return [];
-  return parsed.teams.map(String).map(name => name.trim()).filter(Boolean);
+export function loadFinishOrder(gameId?: string): BingoPlacement[] {
+  const parsed = safeReadJson<{ gameId: string; placements: BingoPlacement[] }>(STORAGE_KEYS.finishOrder);
+  if (parsed && parsed.gameId === gameId && Array.isArray(parsed.placements)) {
+    return parsed.placements
+      .map((placement) => ({
+        teamName: String(placement?.teamName || '').trim(),
+        position: Math.max(1, Math.floor(Number(placement?.position) || 1)),
+      }))
+      .filter((placement) => placement.teamName);
+  }
+
+  const legacy = safeReadJson<{ gameId: string; teams: string[] }>(STORAGE_KEYS.legacyFinishOrder);
+  if (!legacy || legacy.gameId !== gameId || !Array.isArray(legacy.teams)) return [];
+  return legacy.teams
+    .map(String)
+    .map((name) => name.trim())
+    .filter(Boolean)
+    .map((teamName, index) => ({ teamName, position: index + 1 }));
 }
 
-export function saveFinishOrder(gameId: string | undefined, teams: string[]): void {
+export function saveFinishOrder(gameId: string | undefined, placements: BingoPlacement[]): void {
   if (!gameId) {
     safeWriteJson(STORAGE_KEYS.finishOrder, null);
     return;
   }
-  safeWriteJson(STORAGE_KEYS.finishOrder, { gameId, teams });
+  safeWriteJson(STORAGE_KEYS.finishOrder, { gameId, placements });
 }
 
 export function loadLastSignatures(): LastSignatures {

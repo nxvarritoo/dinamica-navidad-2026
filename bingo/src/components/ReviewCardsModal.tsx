@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { Award, CheckSquare, Square, Trophy, X } from 'lucide-react';
-import type { BingoCard } from '../types/bingo';
+import type { BingoCard, BingoPlacement } from '../types/bingo';
 import { evaluateCardAgainstPlayedIds } from '../utils/random';
 
 interface ReviewCardsModalProps {
@@ -13,8 +13,8 @@ interface ReviewCardsModalProps {
   playedSongIds: readonly string[];
   showArtist: boolean;
   gameCounterLabel: string;
-  confirmedTeams: readonly string[];
-  onConfirmWinner: (teamName: string) => void;
+  placements: readonly BingoPlacement[];
+  onConfirmWinner: (teamName: string, position: number) => void;
   onClose: () => void;
 }
 
@@ -24,7 +24,7 @@ export function ReviewCardsModal({
   playedSongIds,
   showArtist,
   gameCounterLabel,
-  confirmedTeams,
+  placements,
   onConfirmWinner,
   onClose,
 }: ReviewCardsModalProps) {
@@ -42,6 +42,8 @@ export function ReviewCardsModal({
   if (!isOpen) return null;
 
   const playedSet = new Set(playedSongIds);
+  const nextPosition = placements.length + 1;
+  const tiePosition = placements.length > 0 ? placements[placements.length - 1].position : undefined;
 
   return (
     <div
@@ -116,10 +118,12 @@ export function ReviewCardsModal({
               }`}
             >
               {cards.map((card) => {
-                const confirmedPosition = confirmedTeams.findIndex(
-                  name => name.localeCompare(card.teamName, undefined, { sensitivity: 'base' }) === 0
+                const confirmedPlacement = placements.find(
+                  placement => placement.teamName.localeCompare(card.teamName, undefined, { sensitivity: 'base' }) === 0
                 );
-                const confirmedPoints = [10, 8, 5, 3][confirmedPosition] ?? 0;
+                const confirmedPoints = confirmedPlacement
+                  ? ([10, 8, 5, 3][confirmedPlacement.position - 1] ?? 0)
+                  : 0;
                 const achievement = evaluateCardAgainstPlayedIds(card, playedSet);
                 const isValidatedBingo =
                   card.cells.length > 0 &&
@@ -253,19 +257,30 @@ export function ReviewCardsModal({
                           <Trophy className="h-5 w-5 text-[#C59B38] shrink-0" />
                           <span>¡Cartón validado al 100%!</span>
                         </div>
-                        {confirmedPosition >= 0 ? (
+                        {confirmedPlacement ? (
                           <span className="inline-flex min-h-[44px] items-center rounded-xl bg-[#0E3A2D] px-6 py-2.5 text-sm font-bold text-white">
-                            Puesto {confirmedPosition + 1} · {confirmedPoints} puntos
+                            Puesto {confirmedPlacement.position} · {confirmedPoints} puntos
                           </span>
                         ) : (
-                          <button
-                            type="button"
-                            onClick={() => onConfirmWinner(card.teamName)}
-                            className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#B91C1C] px-6 py-2.5 text-sm font-bold tracking-wide text-white shadow-sm transition-colors hover:bg-[#991B1B] whitespace-nowrap shrink-0"
-                          >
-                            <Trophy className="h-4 w-4 text-[#FCD34D]" />
-                            Confirmar puesto {confirmedTeams.length + 1}
-                          </button>
+                          <div className="flex flex-wrap justify-end gap-2">
+                            {tiePosition !== undefined && (
+                              <button
+                                type="button"
+                                onClick={() => onConfirmWinner(card.teamName, tiePosition)}
+                                className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-[#0E3A2D]/20 bg-white px-5 py-2.5 text-sm font-bold text-[#0E3A2D] transition-colors hover:bg-[#E9F0ED] whitespace-nowrap"
+                              >
+                                Empata en puesto {tiePosition}
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => onConfirmWinner(card.teamName, nextPosition)}
+                              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#B91C1C] px-6 py-2.5 text-sm font-bold tracking-wide text-white shadow-sm transition-colors hover:bg-[#991B1B] whitespace-nowrap shrink-0"
+                            >
+                              <Trophy className="h-4 w-4 text-[#FCD34D]" />
+                              Confirmar puesto {nextPosition}
+                            </button>
+                          </div>
                         )}
                       </div>
                     )}

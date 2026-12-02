@@ -91,6 +91,7 @@ export type YouTubePlaybackStatus =
 interface UseYouTubePlayerOptions {
   videoId: string | null;
   startSeconds: number;
+  autoPlay?: boolean;
   clipDurationSeconds: number; // 0 = manual full playback
   volume: number; // 0 - 100
   onError?: () => void;
@@ -99,6 +100,7 @@ interface UseYouTubePlayerOptions {
 export function useYouTubePlayer({
   videoId,
   startSeconds,
+  autoPlay = false,
   clipDurationSeconds,
   volume,
   onError,
@@ -115,11 +117,12 @@ export function useYouTubePlayer({
   const latestPropsRef = useRef({
     videoId,
     startSeconds,
+    autoPlay,
     clipDurationSeconds,
     volume,
     onError,
   });
-  latestPropsRef.current = { videoId, startSeconds, clipDurationSeconds, volume, onError };
+  latestPropsRef.current = { videoId, startSeconds, autoPlay, clipDurationSeconds, volume, onError };
 
   // Initialize YT.Player once container mounts
   useEffect(() => {
@@ -148,11 +151,14 @@ export function useYouTubePlayer({
             setIsReady(true);
             e.target.setVolume(latestPropsRef.current.volume);
             if (latestPropsRef.current.videoId) {
-              e.target.cueVideoById({
+              const load = latestPropsRef.current.autoPlay
+                ? e.target.loadVideoById.bind(e.target)
+                : e.target.cueVideoById.bind(e.target);
+              load({
                 videoId: latestPropsRef.current.videoId,
                 startSeconds: latestPropsRef.current.startSeconds,
               });
-              setStatus('CUED');
+              setStatus(latestPropsRef.current.autoPlay ? 'BUFFERING' : 'CUED');
             }
           },
           onStateChange: (e) => {
@@ -222,11 +228,13 @@ export function useYouTubePlayer({
     try {
       playerRef.current.pauseVideo();
       if (videoId) {
-        playerRef.current.cueVideoById({
-          videoId,
-          startSeconds,
-        });
-        setStatus('CUED');
+        if (autoPlay) {
+          playerRef.current.loadVideoById({ videoId, startSeconds });
+          setStatus('BUFFERING');
+        } else {
+          playerRef.current.cueVideoById({ videoId, startSeconds });
+          setStatus('CUED');
+        }
       } else {
         playerRef.current.stopVideo();
         setStatus('IDLE');
@@ -234,7 +242,7 @@ export function useYouTubePlayer({
     } catch {
       setStatus(videoId ? 'CUED' : 'IDLE');
     }
-  }, [videoId, startSeconds]);
+  }, [videoId, startSeconds, autoPlay]);
 
   // Monitor snippet duration while PLAYING and auto-pause cleanly
   useEffect(() => {

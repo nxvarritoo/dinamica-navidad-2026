@@ -125,7 +125,7 @@ export function CardsView({
               className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-[#0E3A2D] px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#0B2D23] disabled:cursor-not-allowed disabled:opacity-50 whitespace-nowrap shrink-0"
             >
               <RefreshCw className="h-4 w-4" />
-              Generar nuevos cartones
+              Crear nuevos cartones
             </button>
 
             <button
@@ -277,7 +277,7 @@ export function CardsView({
             Aún no hay cartones generados
           </p>
           <p className="mt-1 text-sm text-[#4A5A53]">
-            Pulsa &quot;Generar nuevos cartones&quot; para crear un cartón único para cada equipo.
+            Pulsa &quot;Crear nuevos cartones&quot; para crear un cartón único para cada equipo.
           </p>
         </div>
       ) : (

@@ -3,6 +3,7 @@ import { BingoCelebrationOverlay } from './components/BingoCelebrationOverlay';
 import { CardsView } from './components/CardsView';
 import { ConfirmNewGameModal } from './components/ConfirmNewGameModal';
 import { Header } from './components/Header';
+import { IntroView } from './components/IntroView';
 import { LibraryView } from './components/LibraryView';
 import { PresenterView } from './components/PresenterView';
 import { PrintCardsView } from './components/PrintCardsView';
@@ -13,6 +14,7 @@ import type {
   ActiveGame,
   AppSection,
   BingoCard,
+  BingoPlacement,
   GameSettings,
   GridSize,
   LastSignatures,
@@ -60,16 +62,16 @@ function comparableName(value: unknown): string {
   return String(value || '').trim().toLocaleLowerCase('es').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 }
 
-function publishBingoScores(finishOrder: string[]): void {
+function publishBingoScores(placements: BingoPlacement[]): void {
   try {
     const state = JSON.parse(localStorage.getItem(PORTAL_CONTROL_KEY) || 'null');
     if (!state || !Array.isArray(state.teams)) return;
     state.scores ||= {};
     state.scores.bingo ||= {};
     for (const team of state.teams) state.scores.bingo[team.id] = 0;
-    finishOrder.forEach((teamName, index) => {
+    placements.forEach(({ teamName, position }) => {
       const team = state.teams.find((candidate: { name?: unknown }) => comparableName(candidate.name) === comparableName(teamName));
-      if (team) state.scores.bingo[team.id] = BINGO_POINTS[index] ?? 0;
+      if (team) state.scores.bingo[team.id] = BINGO_POINTS[position - 1] ?? 0;
     });
     state.updatedAt = Date.now();
     localStorage.setItem(PORTAL_CONTROL_KEY, JSON.stringify(state));
@@ -111,7 +113,7 @@ export default function App() {
       teamName: portalTeamNames[index] || card.teamName,
     }));
   });
-  const [bingoFinishOrder, setBingoFinishOrder] = useState<string[]>(() =>
+  const [bingoFinishOrder, setBingoFinishOrder] = useState<BingoPlacement[]>(() =>
     loadFinishOrder(loadActiveGame()?.id)
   );
   const [lastSignatures, setLastSignatures] = useState<LastSignatures>(() =>
@@ -119,9 +121,9 @@ export default function App() {
   );
 
   const requestedSection = new URLSearchParams(window.location.search).get('section');
-  const initialSection: AppSection = ['game', 'cards', 'library', 'settings'].includes(requestedSection || '')
+  const initialSection: AppSection = ['intro', 'game', 'cards', 'library', 'settings'].includes(requestedSection || '')
     ? requestedSection as AppSection
-    : 'game';
+    : 'intro';
   const [activeSection, setActiveSection] = useState<AppSection>(initialSection);
   const [confirmNewGameOpen, setConfirmNewGameOpen] = useState(false);
   const [reviewModalOpen, setReviewModalOpen] = useState(false);
@@ -257,12 +259,7 @@ export default function App() {
     }));
   };
 
-  /**
-   * Generates a brand-new game:
-   * 1. Copies ALL playable songs and shuffles them completely (0 repeats, all appear once).
-   * 2. Immediately generates balanced team cards based on that playlist order so
-   *    at least one card completes bingo between 70% and 90% of the playlist.
-   */
+  /** Starts a clean game while preserving the exact generated card layouts. */
   const createBrandNewGame = () => {
     if (playableSongs.length === 0) {
       setActiveGame(null);
@@ -283,38 +280,15 @@ export default function App() {
       status: 'READY',
     };
 
-    const existingNames = portalTeamNames.length ? portalTeamNames : cards.map((c) => c.teamName);
-    const requiredCells = settings.gridSize * settings.gridSize;
-
-    if (playlist.length >= requiredCells) {
-      const {
-        cards: newCards,
-        cardSortedKeys,
-        cardOrderedKeys,
-      } = generateBalancedTeamCards(
-        playlist,
-        settings.teamCount,
-        settings.gridSize,
-        existingNames,
-        {
-          lastCardSortedKeys: lastSignatures.lastCardSortedKeys,
-          lastCardOrderedKeys: lastSignatures.lastCardOrderedKeys,
-        }
-      );
-      setCards(newCards);
-      setLastSignatures({
-        lastPlaylistSortedKey: sortedKey,
-        lastPlaylistOrderedKey: orderedKey,
-        lastCardSortedKeys: cardSortedKeys,
-        lastCardOrderedKeys: cardOrderedKeys,
-      });
-    } else {
-      setLastSignatures((prev) => ({
-        ...prev,
-        lastPlaylistSortedKey: sortedKey,
-        lastPlaylistOrderedKey: orderedKey,
-      }));
-    }
+    setLastSignatures((prev) => ({
+      ...prev,
+      lastPlaylistSortedKey: sortedKey,
+      lastPlaylistOrderedKey: orderedKey,
+    }));
+    setCards((prev) => prev.map((card) => ({
+      ...card,
+      cells: card.cells.map((cell) => ({ ...cell, marked: false })),
+    })));
 
     setActiveGame(nextGame);
     setBingoFinishOrder([]);
@@ -432,13 +406,11 @@ export default function App() {
   const handleChangeTeamCount = (count: number) => {
     const clamped = Math.max(1, Math.min(30, count));
     handleUpdateSettings({ teamCount: clamped });
-    generateFreshCards(clamped, settings.gridSize);
   };
 
   const handleChangeGridSize = (size: GridSize) => {
     if (size * size > playableSongs.length) return;
     handleUpdateSettings({ gridSize: size });
-    generateFreshCards(settings.teamCount, size);
   };
 
   const handleToggleCell = (cardId: string, cellIndex: number) => {
@@ -560,9 +532,9 @@ export default function App() {
     return [];
   }, [activeGame]);
 
-  const handleConfirmBingoWinner = (teamName: string) => {
-    if (bingoFinishOrder.some(name => name.localeCompare(teamName, undefined, { sensitivity: 'base' }) === 0)) return;
-    setBingoFinishOrder(prev => [...prev, teamName]);
+  const handleConfirmBingoWinner = (teamName: string, position: number) => {
+    if (bingoFinishOrder.some(item => item.teamName.localeCompare(teamName, undefined, { sensitivity: 'base' }) === 0)) return;
+    setBingoFinishOrder(prev => [...prev, { teamName, position }]);
     playCelebrationFanfare(settings.soundEnabled);
     setCelebrationWinnerTeam(teamName);
   };
@@ -590,6 +562,15 @@ export default function App() {
         />
 
         <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+          {activeSection === 'intro' && (
+            <IntroView
+              songCount={playableSongs.length}
+              cardCount={cards.length}
+              onBegin={createBrandNewGame}
+              onGoToCards={() => setActiveSection('cards')}
+            />
+          )}
+
           {activeSection === 'game' && (
             <PresenterView
               activeGame={activeGame}
@@ -663,7 +644,7 @@ export default function App() {
           playedSongIds={reviewPlayedSongIds}
           showArtist={settings.showArtist}
           gameCounterLabel={reviewCounterLabel}
-          confirmedTeams={bingoFinishOrder}
+          placements={bingoFinishOrder}
           onConfirmWinner={handleConfirmBingoWinner}
           onClose={() => setReviewModalOpen(false)}
         />

@@ -1,6 +1,6 @@
 export type GridSize = 3 | 4 | 5;
 
-export type AppSection = 'game' | 'cards' | 'library' | 'settings';
+export type AppSection = 'intro' | 'game' | 'cards' | 'library' | 'settings';
 
 export type GameStatus = 'IDLE' | 'READY' | 'PLAYING' | 'FINISHED';
 
@@ -47,6 +47,11 @@ export interface BingoCard {
   teamName: string;
   gridSize: GridSize;
   cells: CardCell[];
+}
+
+export interface BingoPlacement {
+  teamName: string;
+  position: number;
 }
 
 export interface CardAchievement {

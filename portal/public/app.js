@@ -90,7 +90,15 @@ function startRankingScreen() {
     const ranking = rankedTeams();
     const max = Math.max(1, ...ranking.map(totalFor));
     const heading = state.finalRevealed ? '<div class="final-title"><p>RESULTADO FINAL</p><h1>¡Tenemos ganadores!</h1></div><div class="confetti" aria-hidden="true">' + Array.from({ length: 60 }, (_, i) => `<i style="--x:${(i * 43) % 100}%;--delay:-${i % 7}s;--color:${['#d33e42', '#e7bd5a', '#fff', '#62b68b'][i % 4]}"></i>`).join('') + '</div>' : '<div class="ranking-title"><p>MARCADOR GENERAL</p><h1>Ranking en directo</h1></div>';
-    content.innerHTML = `${heading}<div class="ranking-list">${ranking.map((team, index) => `<article class="ranking-row place-${index + 1}" style="--delay:${index * .12}s"><b class="position">${index + 1}</b><span class="rank-emoji">${escapeHtml(team.emoji)}</span><div class="rank-team"><h2>${escapeHtml(team.name)}</h2><p>${team.members.map(escapeHtml).join(' · ') || 'Equipo preparado'}</p><div class="score-track"><i style="width:${Math.max(4, totalFor(team) / max * 100)}%"></i></div></div><strong class="total-score">${totalFor(team)}<small>PTS</small></strong></article>`).join('')}</div>`;
+    let previousTotal = null;
+    let displayedPosition = 0;
+    const rows = ranking.map((team, index) => {
+      const total = totalFor(team);
+      if (total !== previousTotal) displayedPosition = index + 1;
+      previousTotal = total;
+      return `<article class="ranking-row place-${displayedPosition}" style="--delay:${index * .12}s"><b class="position">${displayedPosition}</b><span class="rank-emoji">${escapeHtml(team.emoji)}</span><div class="rank-team"><h2>${escapeHtml(team.name)}</h2><p>${team.members.map(escapeHtml).join(' · ') || 'Equipo preparado'}</p><div class="score-track"><i style="width:${Math.max(4, total / max * 100)}%"></i></div></div><strong class="total-score">${total}<small>PTS</small></strong></article>`;
+    }).join('');
+    content.innerHTML = `${heading}<div class="ranking-list">${rows}</div>`;
   };
   window.addEventListener('storage', event => { if (event.key === CONTROL_KEY) { state = readState(); render(); } });
   channel && (channel.onmessage = event => { state = normalizeState(event.data); render(); });
@@ -179,19 +187,26 @@ function startPortal() {
     const stage = document.querySelector('#team-presentation');
     const roster = document.querySelector('#all-teams');
     const counter = document.querySelector('#presentation-counter');
+    const finishButton = document.querySelector('#finish-presentation');
     if (!state.teams.length) {
       stage.innerHTML = '<div class="presentation-empty"><span>🎄</span><h2>Aún no hay equipos</h2><p>Añádelos desde el panel de control para comenzar la presentación.</p><button class="primary-action" data-view="control">Crear equipos</button></div>';
-      roster.innerHTML = ''; counter.textContent = '0 / 0'; document.querySelector('#finish-presentation').disabled = true; return;
+      roster.innerHTML = ''; counter.textContent = '0 / 0'; finishButton.disabled = true; return;
     }
-    presentationIndex = Math.max(0, Math.min(presentationIndex, state.teams.length - 1));
-    const team = state.teams[presentationIndex];
-    stage.innerHTML = `<article class="featured-team" style="--team-index:${presentationIndex}"><p>EQUIPO ${String(presentationIndex + 1).padStart(2, '0')}</p><span>${escapeHtml(team.emoji)}</span><h2>${escapeHtml(team.name)}</h2><div>${team.members.length ? team.members.map(member => `<b>${escapeHtml(member)}</b>`).join('') : '<b>Integrantes por confirmar</b>'}</div><small class="hosts-line">Presentan Lydia y Navarrito</small></article>`;
-    counter.textContent = `${presentationIndex + 1} / ${state.teams.length}`;
-    document.querySelector('#finish-presentation').disabled = false;
-    document.querySelector('#finish-presentation').textContent = state.presentationDone ? 'Presentación completada ✓' : 'Equipos presentados · Activar primera prueba →';
+    const totalSlides = state.teams.length + 1;
+    presentationIndex = Math.max(0, Math.min(presentationIndex, totalSlides - 1));
+    const isPresenterSlide = presentationIndex === state.teams.length;
+    if (isPresenterSlide) {
+      stage.innerHTML = '<article class="featured-team presenters-slide"><p>Y PARA GUIAR ESTA DINÁMICA…</p><div class="presenters-sparkles">✦ 🎄 ✦</div><h2>Vuestros presentadores</h2><div class="presenter-duo"><section><span>🎤</span><strong>Lydia</strong></section><i>+</i><section><span>🎙️</span><strong>Navarrito</strong></section></div><small>¡Que comiencen las Olimpiadas Navideñas!</small></article>';
+    } else {
+      const team = state.teams[presentationIndex];
+      stage.innerHTML = `<article class="featured-team" style="--team-index:${presentationIndex}"><p>EQUIPO ${String(presentationIndex + 1).padStart(2, '0')}</p><span>${escapeHtml(team.emoji)}</span><h2>${escapeHtml(team.name)}</h2><div>${team.members.length ? team.members.map(member => `<b>${escapeHtml(member)}</b>`).join('') : '<b>Integrantes por confirmar</b>'}</div></article>`;
+    }
+    counter.textContent = `${presentationIndex + 1} / ${totalSlides}`;
+    finishButton.disabled = !isPresenterSlide;
+    finishButton.textContent = state.presentationDone ? 'Presentación completada ✓' : 'Finalizar presentación · Activar primera prueba →';
     document.querySelector('#previous-team').disabled = presentationIndex === 0;
-    document.querySelector('#next-team').disabled = presentationIndex === state.teams.length - 1;
-    roster.innerHTML = state.teams.map((item, index) => `<button class="roster-team ${index === presentationIndex ? 'is-active' : ''}" data-present-team="${index}"><span>${escapeHtml(item.emoji)}</span><div><small>EQUIPO ${index + 1}</small><strong>${escapeHtml(item.name)}</strong></div></button>`).join('');
+    document.querySelector('#next-team').disabled = isPresenterSlide;
+    roster.innerHTML = '';
   }
 
   function renderControl() {

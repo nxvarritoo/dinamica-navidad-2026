@@ -81,14 +81,16 @@ export function PresenterView({
   const isPlayingState = activeGame?.status === 'PLAYING';
   const isFinished = activeGame?.status === 'FINISHED';
   const isReady = activeGame?.status === 'READY';
+  const playbackSong = isReady ? activeGame?.playlist[0] ?? null : currentSong;
 
   const currentVideoId =
-    isPlayingState && currentSong ? getSongYouTubeVideoId(currentSong) : null;
-  const currentStartSeconds = currentSong?.startSeconds ?? 0;
+    (isPlayingState || isReady) && playbackSong ? getSongYouTubeVideoId(playbackSong) : null;
+  const currentStartSeconds = playbackSong?.startSeconds ?? 0;
 
   const ytPlayer = useYouTubePlayer({
     videoId: currentVideoId,
     startSeconds: currentStartSeconds,
+    autoPlay: isPlayingState,
     clipDurationSeconds: settings.clipDurationSeconds,
     volume: settings.volume,
   });
@@ -124,6 +126,11 @@ export function PresenterView({
   const handleNextWithStop = () => {
     ytPlayer.stop();
     onNextSong();
+  };
+
+  const handleStartWithPlayback = () => {
+    ytPlayer.play();
+    onStartGame();
   };
 
   const handlePrevWithStop = () => {
@@ -376,33 +383,17 @@ export function PresenterView({
             Partida lista con todas las canciones ({activeGame.playlist.length})
           </h2>
           <p className="mx-auto mt-3 max-w-xl text-sm leading-relaxed text-[#D7E3DD]">
-            Las {activeGame.playlist.length} canciones reproducibles han sido mezcladas al azar y se han generado cartones equilibrados para los equipos. Al sonar cada canción se mostrará directamente su título y artista.
+            La partida empezará desde la canción 1. Los cartones existentes se mantienen exactamente con las mismas canciones.
           </p>
 
-          <div className="mt-8 flex flex-wrap items-center justify-center gap-3.5">
+          <div className="mt-8 flex items-center justify-center">
             <button
               type="button"
-              onClick={onStartGame}
+              onClick={handleStartWithPlayback}
               className="inline-flex min-h-[52px] items-center gap-3 rounded-xl bg-[#B91C1C] px-8 py-3.5 text-lg font-semibold text-white shadow-md transition-colors hover:bg-[#991B1B] whitespace-nowrap shrink-0"
             >
               <Play className="h-5 w-5 fill-current" />
               Iniciar juego
-            </button>
-            <button
-              type="button"
-              onClick={onOpenReviewCards}
-              className="inline-flex min-h-[52px] items-center gap-2 rounded-xl border border-[#E5C16C]/50 bg-[#C59B38]/15 px-5 py-3.5 text-sm font-semibold text-[#E5C16C] transition-colors hover:bg-[#C59B38] hover:text-[#0E241C] whitespace-nowrap shrink-0"
-            >
-              <ClipboardCheck className="h-4 w-4" />
-              Revisar cartones
-            </button>
-            <button
-              type="button"
-              onClick={onGoToCards}
-              className="inline-flex min-h-[52px] items-center gap-2 rounded-xl border border-white/25 bg-white/10 px-5 py-3.5 text-sm font-semibold text-white transition-colors hover:bg-white/20 whitespace-nowrap shrink-0"
-            >
-              <Grid2x2 className="h-4 w-4" />
-              Imprimir / PDF cartones
             </button>
           </div>
         </div>

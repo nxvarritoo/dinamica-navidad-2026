@@ -7,6 +7,7 @@ interface HeaderProps {
 }
 
 const NAV_ITEMS: { id: AppSection; label: string }[] = [
+  { id: 'intro', label: 'Cómo jugar' },
   { id: 'game', label: 'Partida' },
   { id: 'cards', label: 'Cartones' },
   { id: 'library', label: 'Biblioteca' },
@@ -23,7 +24,7 @@ export function Header({
       <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3.5 sm:gap-8 sm:px-6 lg:px-8">
         <button
           type="button"
-          onClick={() => onSelectSection('game')}
+          onClick={() => onSelectSection('intro')}
           className="font-display text-lg font-bold tracking-tight text-[#0E3A2D] whitespace-nowrap shrink-0 hover:opacity-80 transition-opacity focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#B91C1C]"
         >
           Bingo Navideño
