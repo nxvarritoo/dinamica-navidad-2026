@@ -1,10 +1,52 @@
+// Modelo: config/bingo contiene songs (máximo 28 entradas), settings y updatedAt.
+// Los visitantes leen canciones y opciones; solo una sesión autenticada escribe.
 rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function validSong(song) {
+      return song is map
+        && song.keys().hasAll(['id', 'title', 'artist', 'youtubeUrl', 'youtubeVideoId', 'playable'])
+        && song.keys().hasOnly(['id', 'title', 'artist', 'youtubeUrl', 'youtubeVideoId', 'playable', 'spotifyUrl', 'startSeconds', 'coverUrl'])
+        && song.id is string && song.id.size() > 0 && song.id.size() <= 80
+        && song.title is string && song.title.size() > 0 && song.title.size() <= 200
+        && song.artist is string && song.artist.size() <= 160
+        && song.youtubeUrl is string && song.youtubeUrl.size() <= 500 && song.youtubeUrl.matches('^https://.*')
+        && song.youtubeVideoId is string && song.youtubeVideoId.size() > 0 && song.youtubeVideoId.size() <= 32
+        && song.playable == true
+        && (!('spotifyUrl' in song) || (song.spotifyUrl is string && song.spotifyUrl.size() <= 500))
+        && (!('coverUrl' in song) || (song.coverUrl is string && song.coverUrl.size() <= 1000))
+        && (!('startSeconds' in song) || (song.startSeconds is number && song.startSeconds >= 0 && song.startSeconds <= 86400));
+    }
+
+    function validSettings(settings) {
+      return settings is map
+        && settings.keys().hasAll(['gridSize', 'showArtist', 'soundEnabled', 'clipDurationSeconds', 'volume'])
+        && settings.keys().hasOnly(['teamCount', 'gridSize', 'showArtist', 'soundEnabled', 'clipDurationSeconds', 'volume'])
+        && (!('teamCount' in settings) || (settings.teamCount is int && settings.teamCount > 0 && settings.teamCount <= 100))
+        && settings.gridSize is int && settings.gridSize in [3, 4, 5]
+        && settings.showArtist is bool && settings.soundEnabled is bool
+        && settings.clipDurationSeconds is int && settings.clipDurationSeconds in [0, 5, 10, 15, 20, 30]
+        && settings.volume is int && settings.volume >= 0 && settings.volume <= 100;
+    }
+
+    function validBingo(data) {
+      return data.keys().hasOnly(['songs', 'settings', 'updatedAt'])
+        && ('songs' in data) && data.songs is list && data.songs.size() <= 28
+        && ('settings' in data) && validSettings(data.settings)
+        && ('updatedAt' in data) && data.updatedAt is timestamp;
+    }
+
     match /config/bingo {
-      allow read: if true;
-      allow write: if request.auth != null;
+      allow get: if true;
+      allow list: if false;
+      allow create, update: if signedIn() && validBingo(request.resource.data)
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
     }
 
     match /{document=**} {

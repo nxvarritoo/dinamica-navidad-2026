@@ -29,7 +29,7 @@ function getServices() {
   if (!isFirebaseConfigured) return null;
   if (services) return services;
   const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
-  services = { auth: getAuth(app), db: getFirestore(app) };
+  services = { auth: getAuth(app), db: getFirestore(app, 'dinamica-navidad') };
   void setPersistence(services.auth, browserLocalPersistence);
   return services;
 }

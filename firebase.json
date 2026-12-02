@@ -1,5 +1,9 @@
 {
   "firestore": {
-    "rules": "firestore.rules"
+    "rules": "firestore.rules",
+    "indexes": "firestore.indexes.json",
+    "edition": "enterprise",
+    "database": "dinamica-navidad",
+    "location": "europe-southwest1"
   }
 }
