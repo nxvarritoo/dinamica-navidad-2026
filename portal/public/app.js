@@ -1,4 +1,15 @@
+import {
+  firebaseProjectId,
+  isFirebaseConfigured,
+  loginFirebaseAdmin,
+  logoutFirebaseAdmin,
+  observeFirebaseAuth,
+  saveRemoteBingoSettings,
+  subscribeBingoConfig,
+} from '../../shared/firebase-client.js';
+
 const CONTROL_KEY = 'navidad-2026-control-v2';
+const BINGO_SETTINGS_KEY = 'bingo_navideno_settings_v3';
 const CHANNEL_NAME = 'navidad-2026-live';
 const challenges = ['bingo', 'price', 'kahoot'];
 const challengeNames = { bingo: 'Bingo', price: 'Precio justo', kahoot: 'Kahoot' };
@@ -7,7 +18,8 @@ const teamEmojis = ['🎄', '🦌', '⭐', '🎁', '⛄', '🔔', '🍪', '🧝'
 const channel = 'BroadcastChannel' in window ? new BroadcastChannel(CHANNEL_NAME) : null;
 
 const emptyScores = () => ({ bingo: {}, price: {}, kahoot: {} });
-const defaultState = () => ({ teams: [], scores: emptyScores(), presentationDone: false, unlocked: 0, canOpen: true, rankingMode: 'live', finalRevealed: false, updatedAt: Date.now() });
+const defaultBingoSettings = () => ({ gridSize: 4, showArtist: true, soundEnabled: true, clipDurationSeconds: 15, volume: 80 });
+const defaultState = () => ({ teams: [], scores: emptyScores(), bingoSettings: defaultBingoSettings(), presentationDone: false, unlocked: 0, canOpen: true, rankingMode: 'live', finalRevealed: false, updatedAt: Date.now() });
 
 function normalizeState(value) {
   const base = defaultState();
@@ -20,7 +32,17 @@ function normalizeState(value) {
   })) : [];
   const scores = emptyScores();
   for (const challenge of challenges) for (const team of teams) scores[challenge][team.id] = Number(value.scores?.[challenge]?.[team.id]) || 0;
-  return { teams, scores, presentationDone: Boolean(value.presentationDone), unlocked: Math.max(0, Math.min(3, Number(value.unlocked) || 0)), canOpen: value.canOpen !== false, rankingMode: value.rankingMode === 'hidden' ? 'hidden' : value.rankingMode === 'final' ? 'final' : 'live', finalRevealed: Boolean(value.finalRevealed), updatedAt: Number(value.updatedAt) || Date.now() };
+  const rawBingo = value.bingoSettings || {};
+  const bingoSettings = {
+    gridSize: [3, 4, 5].includes(Number(rawBingo.gridSize)) ? Number(rawBingo.gridSize) : 4,
+    showArtist: rawBingo.showArtist !== false,
+    soundEnabled: rawBingo.soundEnabled !== false,
+    clipDurationSeconds: [0, 5, 10, 15, 20, 30].includes(Number(rawBingo.clipDurationSeconds)) ? Number(rawBingo.clipDurationSeconds) : 15,
+    volume: Number.isFinite(Number(rawBingo.volume)) && rawBingo.volume !== ''
+      ? Math.max(0, Math.min(100, Math.round(Number(rawBingo.volume))))
+      : 80,
+  };
+  return { teams, scores, bingoSettings, presentationDone: Boolean(value.presentationDone), unlocked: Math.max(0, Math.min(3, Number(value.unlocked) || 0)), canOpen: value.canOpen !== false, rankingMode: value.rankingMode === 'hidden' ? 'hidden' : value.rankingMode === 'final' ? 'final' : 'live', finalRevealed: Boolean(value.finalRevealed), updatedAt: Number(value.updatedAt) || Date.now() };
 }
 
 function readState() {
@@ -31,6 +53,7 @@ let state = readState();
 function saveState(next = state) {
   state = normalizeState({ ...next, updatedAt: Date.now() });
   localStorage.setItem(CONTROL_KEY, JSON.stringify(state));
+  localStorage.setItem(BINGO_SETTINGS_KEY, JSON.stringify({ ...state.bingoSettings, teamCount: Math.max(1, state.teams.length || 4) }));
   channel?.postMessage(state);
   return state;
 }
@@ -74,6 +97,8 @@ function startPortal() {
   const tabs = [...document.querySelectorAll('.tab[data-view]')];
   const loadedFrames = new Set();
   let presentationIndex = 0;
+  let firebaseUser = null;
+  let firebaseMessage = '';
 
   function showView(name, updateHash = true) {
     const target = document.getElementById(name) || document.getElementById('home');
@@ -162,6 +187,7 @@ function startPortal() {
     const active = state.unlocked ? state.unlocked - 1 : 0;
     sequence.innerHTML = `<ol>${challenges.map((challenge, index) => `<li class="${index < state.unlocked ? 'done' : index === state.unlocked && state.canOpen ? 'ready' : ''}"><b>${index < state.unlocked ? '✓' : index + 1}</b><span>${index < state.unlocked ? challengeNames[challenge] : 'Prueba secreta'}<small>${index < state.unlocked ? 'Regalo abierto' : index === state.unlocked && state.canOpen ? 'Lista para abrir' : 'Bloqueada'}</small></span></li>`).join('')}</ol>${state.unlocked > 0 && state.unlocked < 3 && !state.canOpen ? `<button id="complete-challenge" class="complete-action">Finalizar ${challengeNames[challenges[active]]} y preparar siguiente →</button>` : state.unlocked === 0 ? '<p class="sequence-hint">Abre el primer regalo desde la pantalla de pruebas.</p>' : state.unlocked === 3 ? '<p class="sequence-hint">Todas las pruebas están abiertas.</p>' : '<p class="sequence-hint">El siguiente regalo está listo en la pantalla principal.</p>'}`;
     renderScores();
+    renderBingoSettings();
     document.querySelector('#hide-ranking').disabled = state.rankingMode === 'hidden' && !state.finalRevealed;
     document.querySelector('#reveal-final').disabled = !state.teams.length;
   }
@@ -170,6 +196,52 @@ function startPortal() {
     const table = document.querySelector('#score-table');
     if (!state.teams.length) { table.innerHTML = '<div class="admin-empty">Crea los equipos para activar el marcador.</div>'; return; }
     table.innerHTML = `<div class="score-grid score-head"><span>Equipo</span>${challenges.map(challenge => `<span>${challengeNames[challenge]}${challenge === 'price' ? '<small>AUTO</small>' : ''}</span>`).join('')}<span>Total</span></div>${state.teams.map(team => `<div class="score-grid score-row"><div class="score-team"><span>${escapeHtml(team.emoji)}</span><strong>${escapeHtml(team.name)}</strong></div>${challenges.map(challenge => `<label><button data-score-step="-1" data-score-team="${team.id}" data-score-challenge="${challenge}">−</button><input type="number" min="0" step="1" value="${state.scores[challenge][team.id] || 0}" data-score-team="${team.id}" data-score-challenge="${challenge}" aria-label="Puntos ${challengeNames[challenge]} de ${escapeHtml(team.name)}"><button data-score-step="1" data-score-team="${team.id}" data-score-challenge="${challenge}">＋</button></label>`).join('')}<strong class="row-total">${totalFor(team)}<small> pts</small></strong></div>`).join('')}`;
+  }
+
+  function renderBingoSettings() {
+    const settings = state.bingoSettings;
+    document.querySelector('#bingo-settings').innerHTML = `<div class="bingo-settings-grid">
+      <div class="setting-control"><div><strong>Tamaño del cartón</strong><small>Cuadrícula por equipo</small></div><div class="option-buttons">${[3, 4, 5].map(size => `<button data-bingo-setting="gridSize" data-setting-value="${size}" class="${settings.gridSize === size ? 'active' : ''}">${size}×${size}</button>`).join('')}</div></div>
+      <div class="setting-control"><div><strong>Duración de cada canción</strong><small>Tiempo antes de pausar</small></div><div class="option-buttons">${[5, 10, 15, 20, 30, 0].map(seconds => `<button data-bingo-setting="clipDurationSeconds" data-setting-value="${seconds}" class="${settings.clipDurationSeconds === seconds ? 'active' : ''}">${seconds === 0 ? 'Manual' : `${seconds}s`}</button>`).join('')}</div></div>
+      <label class="setting-control volume-control"><div><strong>Volumen</strong><small>Nivel del reproductor</small></div><div><input id="bingo-volume" type="range" min="0" max="100" value="${settings.volume}"><b>${settings.volume}%</b></div></label>
+      <div class="setting-control"><div><strong>Mostrar artista</strong><small>En escenario y cartones</small></div><div class="option-buttons"><button data-bingo-setting="showArtist" data-setting-value="true" class="${settings.showArtist ? 'active' : ''}">Sí</button><button data-bingo-setting="showArtist" data-setting-value="false" class="${!settings.showArtist ? 'active' : ''}">No</button></div></div>
+      <div class="setting-control"><div><strong>Efectos del juego</strong><small>Sonidos de línea y bingo</small></div><div class="option-buttons"><button data-bingo-setting="soundEnabled" data-setting-value="true" class="${settings.soundEnabled ? 'active' : ''}">Activados</button><button data-bingo-setting="soundEnabled" data-setting-value="false" class="${!settings.soundEnabled ? 'active' : ''}">Desactivados</button></div></div>
+    </div><p class="settings-saved">Los cambios se aplican automáticamente al bingo abierto.</p>`;
+  }
+
+  function renderFirebaseControl() {
+    const target = document.querySelector('#firebase-control');
+    if (!isFirebaseConfigured) {
+      target.innerHTML = '<div class="firebase-state not-configured"><b>Firebase aún no está conectado</b><p>Añade las seis variables de Firebase al repositorio de GitHub y vuelve a publicar. Las instrucciones están en el README.</p></div>';
+      return;
+    }
+    if (firebaseUser) {
+      target.innerHTML = `<div class="firebase-state connected"><div><i></i><b>Conectado a ${escapeHtml(firebaseProjectId)}</b><p>Sesión iniciada como ${escapeHtml(firebaseUser.email || 'administrador')}. Las canciones y ajustes se guardan en Firestore.</p>${firebaseMessage ? `<small>${escapeHtml(firebaseMessage)}</small>` : ''}</div><button id="firebase-logout" class="secondary-action">Cerrar sesión</button></div>`;
+      return;
+    }
+    target.innerHTML = `<div class="firebase-state"><div><b>Base de datos disponible</b><p>Inicia sesión con el usuario administrador creado en Firebase Authentication.</p></div><form id="firebase-login"><input name="email" type="email" autocomplete="username" placeholder="Correo administrador" required><input name="password" type="password" autocomplete="current-password" placeholder="Contraseña" required><button>Conectar</button></form>${firebaseMessage ? `<small class="firebase-error">${escapeHtml(firebaseMessage)}</small>` : ''}</div>`;
+  }
+
+  async function syncRemoteSettings() {
+    if (!firebaseUser) return;
+    try {
+      await saveRemoteBingoSettings({ ...state.bingoSettings, teamCount: Math.max(1, state.teams.length || 4) });
+      firebaseMessage = 'Configuración guardada en la nube.';
+    } catch (error) {
+      firebaseMessage = error instanceof Error ? error.message : 'No se pudo guardar en Firebase.';
+    }
+    renderFirebaseControl();
+  }
+
+  function setupFirebase() {
+    renderFirebaseControl();
+    if (!isFirebaseConfigured) return;
+    observeFirebaseAuth(user => { firebaseUser = user; firebaseMessage = ''; renderFirebaseControl(); });
+    subscribeBingoConfig(data => {
+      if (!data?.settings) return;
+      state.bingoSettings = { ...state.bingoSettings, ...data.settings };
+      saveState(); renderBingoSettings();
+    }, error => { firebaseMessage = error?.message || 'No se pudo leer Firestore.'; renderFirebaseControl(); });
   }
 
   function renderAll() { renderGifts(); renderPresentation(); renderControl(); }
@@ -190,6 +262,13 @@ function startPortal() {
     if (removeMember) { const team = state.teams.find(item => item.id === removeMember.dataset.removeMember); team?.members.splice(Number(removeMember.dataset.memberIndex), 1); saveState(); renderAll(); return; }
     const scoreStep = event.target.closest('[data-score-step]');
     if (scoreStep) { const { scoreTeam, scoreChallenge } = scoreStep.dataset; state.scores[scoreChallenge][scoreTeam] = Math.max(0, (Number(state.scores[scoreChallenge][scoreTeam]) || 0) + Number(scoreStep.dataset.scoreStep)); saveState(); renderScores(); return; }
+    const bingoSetting = event.target.closest('[data-bingo-setting]');
+    if (bingoSetting) {
+      const key = bingoSetting.dataset.bingoSetting;
+      const raw = bingoSetting.dataset.settingValue;
+      state.bingoSettings[key] = raw === 'true' ? true : raw === 'false' ? false : Number(raw);
+      saveState(); renderBingoSettings(); void syncRemoteSettings(); return;
+    }
   });
 
   document.querySelector('#team-form').addEventListener('submit', event => {
@@ -207,6 +286,35 @@ function startPortal() {
     if (!event.target.matches('input[data-score-team]')) return; const { scoreTeam, scoreChallenge } = event.target.dataset; state.scores[scoreChallenge][scoreTeam] = Math.max(0, Number(event.target.value) || 0); saveState(); document.querySelectorAll('.score-row').forEach((row, index) => row.querySelector('.row-total').innerHTML = `${totalFor(state.teams[index])}<small> pts</small>`);
   });
 
+  document.querySelector('#bingo-settings').addEventListener('input', event => {
+    if (event.target.id !== 'bingo-volume') return;
+    state.bingoSettings.volume = Number(event.target.value);
+    saveState();
+    event.target.nextElementSibling.textContent = `${state.bingoSettings.volume}%`;
+    void syncRemoteSettings();
+  });
+
+  document.querySelector('#firebase-control').addEventListener('submit', async event => {
+    const form = event.target.closest('#firebase-login');
+    if (!form) return;
+    event.preventDefault();
+    const data = new FormData(form);
+    firebaseMessage = 'Conectando…'; renderFirebaseControl();
+    try {
+      await loginFirebaseAdmin(String(data.get('email')), String(data.get('password')));
+      await saveRemoteBingoSettings({ ...state.bingoSettings, teamCount: Math.max(1, state.teams.length || 4) });
+      firebaseMessage = 'Conexión completada.';
+    } catch (error) {
+      firebaseMessage = error instanceof Error ? error.message : 'No se pudo iniciar sesión.';
+    }
+    renderFirebaseControl();
+  });
+
+  document.querySelector('#firebase-control').addEventListener('click', async event => {
+    if (!event.target.closest('#firebase-logout')) return;
+    await logoutFirebaseAdmin();
+  });
+
   document.querySelector('#sequence-control').addEventListener('click', event => { if (!event.target.closest('#complete-challenge')) return; state.canOpen = true; saveState(); renderAll(); showView('home'); });
   document.querySelector('#previous-team').addEventListener('click', () => { presentationIndex -= 1; renderPresentation(); });
   document.querySelector('#next-team').addEventListener('click', () => { presentationIndex += 1; renderPresentation(); });
@@ -217,5 +325,5 @@ function startPortal() {
 
   window.addEventListener('storage', event => { if (event.key === CONTROL_KEY) { state = readState(); renderAll(); } });
   channel && (channel.onmessage = event => { state = normalizeState(event.data); renderAll(); });
-  showView(location.hash.slice(1) || 'home', false); renderAll();
+  showView(location.hash.slice(1) || 'home', false); renderAll(); setupFirebase();
 }

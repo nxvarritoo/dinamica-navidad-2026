@@ -43,6 +43,12 @@ import {
   saveSettings,
 } from './utils/storage';
 import { isSongPlayable } from './utils/youtube';
+import {
+  isFirebaseConfigured,
+  saveRemoteBingoSettings,
+  saveRemoteBingoSongs,
+  subscribeBingoConfig,
+} from '../../shared/firebase-client.js';
 
 const PORTAL_CONTROL_KEY = 'navidad-2026-control-v2';
 
@@ -84,6 +90,9 @@ export default function App() {
   const [celebrationWinnerTeam, setCelebrationWinnerTeam] = useState<string | null>(
     null
   );
+  const [cloudStatus, setCloudStatus] = useState(
+    isFirebaseConfigured ? 'Conectando con Firebase…' : 'Biblioteca guardada solo en este navegador'
+  );
 
   const playableSongs = useMemo(
     () => library.filter((s) => isSongPlayable(s)),
@@ -100,6 +109,16 @@ export default function App() {
   }, [settings]);
 
   useEffect(() => {
+    const handleExternalSettings = (event: StorageEvent) => {
+      if (event.key === 'bingo_navideno_settings_v3') {
+        setSettings(loadSettings());
+      }
+    };
+    window.addEventListener('storage', handleExternalSettings);
+    return () => window.removeEventListener('storage', handleExternalSettings);
+  }, []);
+
+  useEffect(() => {
     saveActiveGame(activeGame);
   }, [activeGame]);
 
@@ -111,8 +130,42 @@ export default function App() {
     saveLastSignatures(lastSignatures);
   }, [lastSignatures]);
 
+  useEffect(() => {
+    if (!isFirebaseConfigured) return;
+    return subscribeBingoConfig(
+      (data: { songs?: Song[]; settings?: Partial<GameSettings> } | null) => {
+        if (Array.isArray(data?.songs)) {
+          localStorage.setItem('bingo_navideno_library_v2', JSON.stringify(data.songs));
+          setLibrary(loadLibrary());
+        }
+        if (data?.settings) {
+          localStorage.setItem('bingo_navideno_settings_v3', JSON.stringify(data.settings));
+          setSettings(loadSettings());
+        }
+        setCloudStatus('Sincronizado con Firebase');
+      },
+      (error: Error) => setCloudStatus(`Error de Firebase: ${error.message}`)
+    );
+  }, []);
+
+  const syncSongsToFirebase = (songs: Song[]) => {
+    if (!isFirebaseConfigured) return;
+    setCloudStatus('Guardando canciones en Firebase…');
+    void saveRemoteBingoSongs(songs)
+      .then(() => setCloudStatus('Canciones sincronizadas con Firebase'))
+      .catch((error: Error) => setCloudStatus(`Solo guardado localmente: ${error.message}`));
+  };
+
   const handleUpdateSettings = (partial: Partial<GameSettings>) => {
-    setSettings((prev) => ({ ...prev, ...partial }));
+    setSettings((prev) => {
+      const next = { ...prev, ...partial };
+      if (isFirebaseConfigured) {
+        void saveRemoteBingoSettings(next).catch((error: Error) =>
+          setCloudStatus(`Configuración solo local: ${error.message}`)
+        );
+      }
+      return next;
+    });
   };
 
   /**
@@ -406,22 +459,32 @@ export default function App() {
         id: createUniqueId('song'),
         ...songData,
       };
-      return [newSong, ...prev];
+      const next = [newSong, ...prev];
+      syncSongsToFirebase(next);
+      return next;
     });
   };
 
   const handleUpdateSong = (updated: Song) => {
-    setLibrary((prev) =>
-      prev.map((s) => (s.id === updated.id ? updated : s))
-    );
+    setLibrary((prev) => {
+      const next = prev.map((s) => (s.id === updated.id ? updated : s));
+      syncSongsToFirebase(next);
+      return next;
+    });
   };
 
   const handleDeleteSong = (id: string) => {
-    setLibrary((prev) => prev.filter((s) => s.id !== id));
+    setLibrary((prev) => {
+      const next = prev.filter((s) => s.id !== id);
+      syncSongsToFirebase(next);
+      return next;
+    });
   };
 
   const handleResetDefaultLibrary = () => {
-    setLibrary([...DEFAULT_SONGS]);
+    const next = [...DEFAULT_SONGS];
+    setLibrary(next);
+    syncSongsToFirebase(next);
   };
 
   const reviewPlayedSongIds = useMemo(() => {
@@ -507,6 +570,7 @@ export default function App() {
             <LibraryView
               songs={library}
               volume={settings.volume}
+              cloudStatus={cloudStatus}
               onAddSong={handleAddSong}
               onUpdateSong={handleUpdateSong}
               onDeleteSong={handleDeleteSong}

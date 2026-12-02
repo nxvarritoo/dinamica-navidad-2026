@@ -7,8 +7,6 @@ const dist = new URL('../dist/', import.meta.url);
 
 await rm(dist, { recursive: true, force: true });
 await mkdir(dist, { recursive: true });
-await cp(new URL('../portal/public/', import.meta.url), dist, { recursive: true });
-
 const priceSource = new URL('../price/', import.meta.url);
 const priceTarget = new URL('../dist/price/', import.meta.url);
 await mkdir(priceTarget, { recursive: true });

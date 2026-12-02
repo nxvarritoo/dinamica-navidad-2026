@@ -4,13 +4,14 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "node scripts/prepare-dist.mjs && vite build bingo --base ./ --outDir ../dist/bingo",
+    "build": "node scripts/prepare-dist.mjs && vite build portal/public --config portal/vite.config.js && vite build bingo --base ./ --outDir ../dist/bingo",
     "dev": "npm run build && node server.js",
     "start": "node server.js",
     "test": "node --test --experimental-test-isolation=none price/test/*.test.js",
     "check": "tsc --noEmit -p bingo/tsconfig.json"
   },
   "dependencies": {
+    "firebase": "12.6.0",
     "jspdf": "^4.2.1",
     "lucide-react": "^0.546.0",
     "react": "^19.0.1",

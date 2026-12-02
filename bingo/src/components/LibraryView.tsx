@@ -24,6 +24,7 @@ import {
 interface LibraryViewProps {
   songs: Song[];
   volume: number;
+  cloudStatus: string;
   onAddSong: (song: Omit<Song, 'id'>) => void;
   onUpdateSong: (song: Song) => void;
   onDeleteSong: (id: string) => void;
@@ -51,6 +52,7 @@ const EMPTY_FORM: SongFormState = {
 export function LibraryView({
   songs,
   volume,
+  cloudStatus,
   onAddSong,
   onUpdateSong,
   onDeleteSong,
@@ -192,6 +194,17 @@ export function LibraryView({
               {songs.length} de {MAX_LIBRARY_SONGS} máximo
             </span>{' '}
             · Todas las canciones están verificadas con enlace directo de YouTube y listas para sonar.
+          </p>
+          <p
+            className={`mt-2 inline-flex rounded-full px-3 py-1 text-xs font-semibold ${
+              cloudStatus.includes('Firebase') &&
+              !cloudStatus.includes('Error') &&
+              !cloudStatus.includes('Solo')
+                ? 'bg-emerald-50 text-emerald-800'
+                : 'bg-amber-50 text-amber-800'
+            }`}
+          >
+            {cloudStatus}
           </p>
         </div>
 
