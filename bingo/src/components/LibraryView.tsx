@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   CheckCircle2,
   ExternalLink,
@@ -71,6 +71,12 @@ export function LibraryView({
     clipDurationSeconds: 0,
     volume,
   });
+
+  useEffect(() => {
+    if (!testingSong || !testingVideoId || !ytTestPlayer.isReady) return;
+    const timer = window.setTimeout(() => ytTestPlayer.play(), 60);
+    return () => window.clearTimeout(timer);
+  }, [testingSong?.id, testingVideoId, ytTestPlayer.isReady]);
 
   const filteredSongs = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -155,8 +161,11 @@ export function LibraryView({
 
   const handleTestSong = (song: Song) => {
     if (testingSong?.id === song.id) {
-      ytTestPlayer.stop();
-      setTestingSong(null);
+      if (ytTestPlayer.status === 'PLAYING' || ytTestPlayer.status === 'BUFFERING') {
+        ytTestPlayer.pause();
+      } else {
+        ytTestPlayer.play();
+      }
       return;
     }
     setTestingSong(song);
@@ -473,6 +482,9 @@ export function LibraryView({
           <div className="mt-4 divide-y divide-[#0E3A2D]/10">
             {filteredSongs.map((song, idx) => {
               const isTestingThis = testingSong?.id === song.id;
+              const isPlayingThis =
+                isTestingThis &&
+                (ytTestPlayer.status === 'PLAYING' || ytTestPlayer.status === 'BUFFERING');
 
               return (
                 <div
@@ -515,6 +527,25 @@ export function LibraryView({
                           </>
                         )}
 
+                        {isTestingThis && (
+                          <>
+                            <span aria-hidden="true" className="text-[#9AA59F]">·</span>
+                            <span className={`font-semibold ${ytTestPlayer.status === 'ERROR' ? 'text-[#B91C1C]' : 'text-[#0E3A2D]'}`}>
+                              {ytTestPlayer.status === 'PLAYING'
+                                ? 'Reproduciendo ahora'
+                                : ytTestPlayer.status === 'BUFFERING'
+                                  ? 'Cargando audio…'
+                                  : ytTestPlayer.status === 'PAUSED'
+                                    ? 'En pausa'
+                                    : ytTestPlayer.status === 'ERROR'
+                                      ? ytTestPlayer.errorMessage
+                                      : ytTestPlayer.isReady
+                                        ? 'Preparando canción…'
+                                        : 'Cargando reproductor…'}
+                            </span>
+                          </>
+                        )}
+
                         {song.spotifyUrl && (
                           <>
                             <span aria-hidden="true" className="text-[#9AA59F]">
@@ -545,8 +576,12 @@ export function LibraryView({
                           : 'border border-[#0E3A2D]/20 bg-[#0E3A2D]/8 text-[#0E3A2D] hover:bg-[#0E3A2D] hover:text-white'
                       }`}
                     >
-                      <Play className="h-3.5 w-3.5 fill-current" />
-                      Probar
+                      {isPlayingThis ? (
+                        <Pause className="h-3.5 w-3.5 fill-current" />
+                      ) : (
+                        <Play className="h-3.5 w-3.5 fill-current" />
+                      )}
+                      {isPlayingThis ? 'Pausar' : isTestingThis ? 'Reanudar' : 'Probar'}
                     </button>
 
                     <button
