@@ -4,6 +4,7 @@ import {
   ChevronLeft,
   ChevronRight,
   ClipboardCheck,
+  Eye,
   Grid2x2,
   Pause,
   Play,
@@ -68,6 +69,7 @@ export function PresenterView({
   const [fixUrlOpen, setFixUrlOpen] = useState(false);
   const [fixUrlValue, setFixUrlValue] = useState('');
   const [fixUrlError, setFixUrlError] = useState<string | null>(null);
+  const [revealedSongIds, setRevealedSongIds] = useState<Set<string>>(() => new Set());
   const currentHistoryItemRef = useRef<HTMLLIElement | null>(null);
 
   const currentSong =
@@ -122,6 +124,22 @@ export function PresenterView({
     currentSong?.coverUrl && coverErrorSongId !== currentSong.id
       ? currentSong.coverUrl
       : vinylEmblemImg;
+  const isCurrentSongRevealed = currentSong
+    ? revealedSongIds.has(currentSong.id)
+    : false;
+
+  useEffect(() => {
+    setRevealedSongIds(new Set());
+  }, [activeGame?.id]);
+
+  const revealCurrentSong = () => {
+    if (!currentSong) return;
+    setRevealedSongIds((previous) => {
+      const next = new Set(previous);
+      next.add(currentSong.id);
+      return next;
+    });
+  };
 
   const handleNextWithStop = () => {
     ytPlayer.stop();
@@ -456,15 +474,22 @@ export function PresenterView({
                 <div className="w-full space-y-5">
                   <div className="mx-auto h-32 w-32 overflow-hidden rounded-2xl border border-[#C59B38]/40 bg-[#09281F] shadow-lg sm:h-40 sm:w-40">
                     <img
-                      src={activeCoverSrc}
-                      alt={`Portada de ${currentSong.title}`}
+                      src={isCurrentSongRevealed ? activeCoverSrc : vinylEmblemImg}
+                      alt={isCurrentSongRevealed ? `Portada de ${currentSong.title}` : 'Canción oculta'}
                       referrerPolicy="no-referrer"
                       onError={() => setCoverErrorSongId(currentSong.id)}
                       className="h-full w-full object-cover"
                     />
                   </div>
 
-                  <div className="space-y-2">
+                  <div
+                    className={`space-y-2 transition-all duration-500 ${
+                      isCurrentSongRevealed
+                        ? 'blur-0 opacity-100'
+                        : 'pointer-events-none select-none blur-[10px] opacity-65'
+                    }`}
+                    aria-hidden={!isCurrentSongRevealed}
+                  >
                     <h2 className="font-display mx-auto max-w-2xl text-3xl font-bold leading-tight text-white sm:text-5xl text-balance">
                       {currentSong.title}
                     </h2>
@@ -474,6 +499,17 @@ export function PresenterView({
                       </p>
                     )}
                   </div>
+
+                  {!isCurrentSongRevealed && (
+                    <button
+                      type="button"
+                      onClick={revealCurrentSong}
+                      className="mx-auto inline-flex min-h-[48px] items-center gap-2 rounded-xl border border-[#E5C16C]/55 bg-[#C59B38]/15 px-6 py-3 text-sm font-bold text-[#E5C16C] shadow-sm transition hover:bg-[#C59B38] hover:text-[#0E241C]"
+                    >
+                      <Eye className="h-5 w-5" />
+                      Revelar nombre de la canción
+                    </button>
+                  )}
 
                   {/* Integrated Audio Control Panel */}
                   <div className="mx-auto mt-4 w-full max-w-xl rounded-xl border border-white/15 bg-[#09281F]/80 p-4 text-left">
@@ -684,6 +720,7 @@ export function PresenterView({
                 {playedSongs.map((song, idx) => {
                   const isCurrent =
                     isPlayingState && idx === activeGame.currentIndex;
+                  const isSongRevealed = revealedSongIds.has(song.id);
 
                   return (
                     <li
@@ -703,7 +740,14 @@ export function PresenterView({
                         >
                           {idx + 1}.
                         </span>
-                        <div className="min-w-0">
+                        <div
+                          className={`min-w-0 transition-all duration-300 ${
+                            isSongRevealed
+                              ? 'blur-0 opacity-100'
+                              : 'pointer-events-none select-none blur-[5px] opacity-55'
+                          }`}
+                          aria-hidden={!isSongRevealed}
+                        >
                           <p className="font-semibold leading-snug">
                             {song.title}
                           </p>

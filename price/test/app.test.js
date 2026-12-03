@@ -29,5 +29,5 @@ test('calcula ganador, empates y clasificación acumulada sin duplicar puntos',(
 
 test('la interfaz contiene precio oculto, cuenta atrás y controles requeridos',async()=>{
   const source=await (await import('node:fs/promises')).readFile(new URL('../app.js',import.meta.url),'utf8');
-  assert.match(source,/countdown=3/);assert.match(source,/REVELAR PRECIO/);assert.match(source,/requestFullscreen/);assert.match(source,/ArrowLeft/);assert.match(source,/ArrowRight/);assert.match(source,/TENEMOS GANADORES/);assert.match(source,/CLASIFICACIÓN FINAL/);assert.match(source,/Introduce los precios/);
+  assert.match(source,/countdown=3/);assert.match(source,/INICIAR JUEGO/);assert.match(source,/REVELAR PRECIO/);assert.match(source,/requestFullscreen/);assert.match(source,/ArrowLeft/);assert.match(source,/ArrowRight/);assert.match(source,/TENEMOS GANADORES/);assert.match(source,/CLASIFICACIÓN FINAL/);assert.match(source,/Introduce los precios/);
 });
